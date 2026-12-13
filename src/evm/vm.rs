@@ -461,6 +461,7 @@ where
 
                 let mem_off32: u32 = mem_off.try_into()?;
                 let (data, label) = self.calldata.load(src_off, size)?;
+                ret.gas_used += 3 * data.len().div_ceil(32) as u32;
                 self.memory.store(mem_off32, data, label);
                 Ok(ret)
             }
@@ -496,6 +497,7 @@ where
                         let n = std::cmp::min(size, code_len - src_off);
                         data[0..n].copy_from_slice(&self.code[src_off..src_off + n]);
                     }
+                    ret.gas_used += 3 * size.div_ceil(32) as u32;
                     self.memory.store(mem_off, data, None);
                     Ok(ret)
                 }
@@ -541,6 +543,7 @@ where
                 if size > 2048 {
                     Err(UnsupportedOpError { op }.into())
                 } else {
+                    ret.gas_used += 3 * size.div_ceil(32) as u32;
                     self.memory.store(mem_off32, vec![0; size], None);
                     Ok(ret)
                 }
