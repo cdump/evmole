@@ -948,6 +948,23 @@ mod tests {
     }
 
     #[test]
+    fn overlapping_mcopy_reads_original_bytes_and_labels() {
+        for (src, dst, expected) in [(0, 2, [1, 2, 1, 2, 3, 4]), (2, 0, [3, 4, 5, 6, 5, 6])] {
+            let mut vm = Vm::new(&[], &DummyCallData {});
+            vm.memory.store(0, vec![1, 2, 3, 4, 5, 6], Some(7));
+            vm.stack.push_uint(U256::from(4));
+            vm.stack.push_uint(U256::from(src));
+            vm.stack.push_uint(U256::from(dst));
+
+            let used = vm.exec_opcode(op::MCOPY).unwrap().memory_load.unwrap();
+            assert_eq!(used.chunks.len(), 1);
+            assert_eq!(used.chunks[0].src_range, src..src + 4);
+            assert_eq!(used.chunks[0].src_label, 7);
+            assert_eq!(vm.memory.load(0, 6).0, expected);
+        }
+    }
+
+    #[test]
     fn zero_length_copy_opcodes_ignore_huge_addresses_and_do_not_expand_memory() {
         for opcode in [
             op::CALLDATACOPY,

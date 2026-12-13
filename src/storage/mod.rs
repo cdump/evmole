@@ -534,7 +534,7 @@ fn analyze(
             ..
         } if !U256::from_be_bytes(size.data).is_zero() => {
             let off: u32 = mem_off.try_into()?;
-            if let Some(entry) = vm.memory.get_mut(off) {
+            if let Some(entry) = vm.memory.last_mut(off) {
                 entry.label = Some(Label::Constant);
             }
         }

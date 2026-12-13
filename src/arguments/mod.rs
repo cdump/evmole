@@ -487,7 +487,7 @@ fn analyze(
                         op::CALLDATACOPY => {
                             // A zero-byte overlay copied nothing: giving it data would make
                             // it a write.
-                            if let Some(v) = mem_offset.and_then(|at| vm.memory.get_mut(at))
+                            if let Some(v) = mem_offset.and_then(|at| vm.memory.last_mut(at))
                                 && !v.data.is_empty()
                             {
                                 v.data = VAL_1_B.to_vec();
@@ -506,7 +506,7 @@ fn analyze(
                 match op {
                     op::CALLDATALOAD => vm.stack.peek_mut()?.label = new_label,
                     op::CALLDATACOPY => {
-                        if let Some(v) = mem_offset.and_then(|at| vm.memory.get_mut(at)) {
+                        if let Some(v) = mem_offset.and_then(|at| vm.memory.last_mut(at)) {
                             args.set_tname(&path, offset, DynSolType::Bytes, 10);
                             v.label = new_label;
                         }
@@ -538,7 +538,8 @@ fn analyze(
                     op::CALLDATALOAD => vm.stack.peek_mut()?.label = new_label,
                     op::CALLDATACOPY => {
                         // As above: a zero-length copy may name any destination.
-                        if let Some(v) = u32::try_from(sa).ok().and_then(|at| vm.memory.get_mut(at))
+                        if let Some(v) =
+                            u32::try_from(sa).ok().and_then(|at| vm.memory.last_mut(at))
                         {
                             v.label = new_label;
                         }
@@ -726,17 +727,15 @@ fn analyze(
                                 }
                             }
 
-                            for el in vm.memory.data.iter_mut() {
-                                // Zero-byte overlays stay empty, as above.
-                                if !el.1.data.is_empty()
-                                    && let Some(Label::Arg(lab)) = &el.1.label
+                            vm.memory.update_nonempty(|el| {
+                                if let Some(Label::Arg(lab)) = &el.label
                                     && lab.offset == 0
                                     && lab.path == path
                                     && lab.add_val == 0
                                 {
-                                    el.1.data = VAL_1_B.to_vec();
+                                    el.data = VAL_1_B.to_vec();
                                 }
-                            }
+                            });
 
                             // simulate arglen = 1
                             vm.stack.peek_mut()?.data = mult.to_be_bytes();
