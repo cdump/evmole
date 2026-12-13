@@ -8,6 +8,7 @@ use crate::{
         U256, VAL_1, VAL_1_B, VAL_32_B,
         calldata::{CallDataImpl, CallDataLabel, CallDataLabelType},
         element::Element,
+        memory::MemoryChunk,
         op,
         vm::{StepResult, Vm},
     },
@@ -19,6 +20,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
+
+// KECCAK256 has a fixed VM cost. Bound the storage pass's read separately,
+// allowing a full CODECOPY buffer, including long dynamic mapping keys.
+const MAX_KECCAK_INPUT: u32 = 32 * 1024;
 
 /// Represents an inferred persistent or transient storage record.
 ///
@@ -76,12 +81,10 @@ enum SlotExpr {
     },
     HashedConst {
         hash: Slot,
-        preimage: Vec<u8>,
+        surface: bool,
     },
-    UnknownHash {
-        size: u32,
-        preimage: Vec<u8>,
-    },
+    // No bytes kept: slots rooted here have no canonical slot and are never reported.
+    UnknownHash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,7 +96,7 @@ enum StorageDomain {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum SlotKey {
     Known(Slot),
-    UnknownHash { size: u32, preimage: Vec<u8> },
+    UnknownHash,
 }
 
 fn should_surface_hashed_slot(preimage: &[u8]) -> bool {
@@ -115,14 +118,11 @@ impl SlotExpr {
     fn canonical_slot(&self) -> Option<Slot> {
         match self {
             SlotExpr::Plain(slot) => Some(*slot),
-            SlotExpr::HashedConst {
-                hash: slot,
-                preimage,
-            } => should_surface_hashed_slot(preimage).then_some(*slot),
+            SlotExpr::HashedConst { hash, surface } => surface.then_some(*hash),
             SlotExpr::Mapping { base, .. } | SlotExpr::DynamicArray { base } => {
                 base.canonical_slot()
             }
-            SlotExpr::UnknownHash { .. } => None,
+            SlotExpr::UnknownHash => None,
         }
     }
 
@@ -132,10 +132,7 @@ impl SlotExpr {
                 SlotKey::Known(*slot)
             }
             SlotExpr::Mapping { base, .. } | SlotExpr::DynamicArray { base } => base.slot_key(),
-            SlotExpr::UnknownHash { size, preimage } => SlotKey::UnknownHash {
-                size: *size,
-                preimage: preimage.clone(),
-            },
+            SlotExpr::UnknownHash => SlotKey::UnknownHash,
         }
     }
 }
@@ -271,10 +268,7 @@ impl std::fmt::Debug for StorageElement {
 
 type SlotHashMap = HashMap<(StorageDomain, SlotKey), Vec<Rc<RefCell<StorageElement>>>>;
 
-fn known_constant_hash(
-    data: &[u8],
-    chunks: &[crate::evm::memory::MemoryChunk<Label>],
-) -> Option<Slot> {
+fn known_constant_hash(data: &[u8], chunks: &[MemoryChunk<Label>]) -> Option<Slot> {
     let covered: usize = chunks
         .iter()
         .map(|chunk| chunk.dst_range.end - chunk.dst_range.start)
@@ -290,32 +284,14 @@ fn known_constant_hash(
     }
 }
 
-fn full_word_label(
-    chunks: &[crate::evm::memory::MemoryChunk<Label>],
-    size: usize,
-) -> Option<&Label> {
-    match chunks {
-        [chunk] if chunk.dst_range.start == 0 && chunk.dst_range.end == size => {
-            Some(&chunk.src_label)
-        }
-        _ => None,
-    }
+fn full_word_label(chunks: &[MemoryChunk<Label>], offset: usize) -> Option<&Label> {
+    chunks
+        .iter()
+        .find(|c| c.dst_range.start <= offset && c.dst_range.end >= offset + 32)
+        .map(|c| &c.src_label)
 }
 
-fn word_slot_expr(
-    data: Slot,
-    chunks: &[crate::evm::memory::MemoryChunk<Label>],
-) -> (SlotExpr, u32) {
-    match full_word_label(chunks, 32) {
-        Some(Label::Keccak(depth, expr)) => (expr.clone(), depth + 1),
-        _ => (SlotExpr::Plain(data), 0),
-    }
-}
-
-fn typed_dynamic_key_type(
-    chunks: &[crate::evm::memory::MemoryChunk<Label>],
-    key_size: usize,
-) -> Option<DynSolType> {
+fn typed_dynamic_key_type(chunks: &[MemoryChunk<Label>], key_size: usize) -> Option<DynSolType> {
     let mut saw_bytes = false;
 
     for chunk in chunks {
@@ -335,6 +311,55 @@ fn typed_dynamic_key_type(
     } else {
         None
     }
+}
+
+// Interpret the bytes and labels from the original read. The final word is
+// the base slot for both arrays and mappings, including unaligned string keys.
+fn hashed_slot_layout(data: &[u8], chunks: &[MemoryChunk<Label>]) -> (u32, Option<SlotExpr>) {
+    let Some(&slot) = data.last_chunk::<32>() else {
+        return (0, None);
+    };
+    let key_size = data.len() - 32;
+    let slot_label = full_word_label(chunks, key_size);
+    let (base, mut depth) = match slot_label {
+        Some(Label::Keccak(d, expr)) => (expr.clone(), d + 1),
+        _ => (SlotExpr::Plain(slot), 0),
+    };
+    let key_type = match key_size {
+        0 => None,
+        32 => {
+            let key = full_word_label(chunks, 0);
+            if let Some(Label::Keccak(d, _)) = key {
+                depth = depth.max(d + 1);
+            }
+            Some(match key {
+                Some(Label::Typed(tp)) => tp.clone(),
+                _ => DynSolType::Uint(256),
+            })
+        }
+        _ => {
+            for chunk in chunks {
+                if chunk.dst_range.start < key_size
+                    && let Label::Keccak(d, _) = chunk.src_label
+                {
+                    depth = depth.max(d + 1);
+                }
+            }
+            if slot_label.is_none() && slot[..31].iter().any(|&b| b != 0) {
+                return (depth, None);
+            }
+            Some(typed_dynamic_key_type(chunks, key_size).unwrap_or(DynSolType::String))
+        }
+    };
+    if depth >= 6 {
+        return (depth, None);
+    }
+    let base = Box::new(base);
+    let expr = match key_type {
+        Some(key_type) => SlotExpr::Mapping { key_type, base },
+        None => SlotExpr::DynamicArray { base },
+    };
+    (depth, Some(expr))
 }
 
 fn normalize_slot_expr(slot_expr: &SlotExpr) -> (SlotKey, Option<Slot>, StorageType) {
@@ -817,82 +842,29 @@ fn analyze(
             args: [fa, sa, ..],
             ..
         } => {
-            let off = u32::try_from(fa)?;
-            let sz = u32::try_from(sa)?;
-            let (data, used) = vm.memory.load(off, sz);
+            let size = u32::try_from(sa)?;
+            let offset = if size == 0 { 0 } else { u32::try_from(fa)? };
+            // End this path before allocating. Continuing with the VM's
+            // placeholder could turn an unsupported hash into a fixed slot.
+            if size > MAX_KECCAK_INPUT || offset.checked_add(size.saturating_sub(1)).is_none() {
+                return Err("unsupported KECCAK256 memory range".into());
+            }
+            let (data, used) = vm.memory.load(offset, size);
             let constant_hash = known_constant_hash(&data, &used.chunks);
-
+            let result = vm.stack.peek_mut()?;
             if let Some(hash) = constant_hash {
-                vm.stack.peek_mut()?.data = hash;
+                result.data = hash;
             }
 
-            let mut depth = 0;
-            let mut slot_expr = constant_hash.map_or_else(
-                || SlotExpr::UnknownHash {
-                    size: sz,
-                    preimage: data.clone(),
-                },
-                |hash| SlotExpr::HashedConst {
+            let (depth, layout) = hashed_slot_layout(&data, &used.chunks);
+            let expr = layout.unwrap_or_else(|| match constant_hash {
+                Some(hash) => SlotExpr::HashedConst {
                     hash,
-                    preimage: data.clone(),
+                    surface: should_surface_hashed_slot(&data),
                 },
-            );
-
-            if sz == 64 {
-                let (_val, used) = vm.memory.load_element(off); // value
-                let (sval, sused) = vm.memory.load_element(off + 32); // slot
-                let key_type = match full_word_label(&used.chunks, 32) {
-                    Some(Label::Typed(tp)) => tp.clone(),
-                    _ => DynSolType::Uint(256),
-                };
-                let key_depth = match full_word_label(&used.chunks, 32) {
-                    Some(Label::Keccak(d, _)) => d + 1,
-                    _ => 0,
-                };
-                let (base_expr, base_depth) = word_slot_expr(sval.data, &sused.chunks);
-                depth = key_depth.max(base_depth);
-                if depth < 6 {
-                    slot_expr = SlotExpr::Mapping {
-                        key_type,
-                        base: Box::new(base_expr),
-                    };
-                }
-            } else if sz > 32 {
-                let key_size = sz - 32;
-                let (sval, sused) = vm.memory.load_element(off + key_size);
-                let (base_expr, base_depth) = word_slot_expr(sval.data, &sused.chunks);
-                let key_depth = used
-                    .chunks
-                    .iter()
-                    .filter(|chunk| chunk.dst_range.start < key_size as usize)
-                    .filter_map(|chunk| match chunk.src_label {
-                        Label::Keccak(d, _) => Some(d + 1),
-                        _ => None,
-                    })
-                    .max()
-                    .unwrap_or(0);
-                let key_type = typed_dynamic_key_type(&used.chunks, key_size as usize)
-                    .unwrap_or(DynSolType::String);
-                let tail_looks_like_slot = full_word_label(&sused.chunks, 32).is_some()
-                    || sval.data[..31].iter().all(|b| *b == 0);
-                depth = key_depth.max(base_depth);
-                if tail_looks_like_slot && depth < 6 {
-                    slot_expr = SlotExpr::Mapping {
-                        key_type,
-                        base: Box::new(base_expr),
-                    };
-                }
-            } else if sz == 32 {
-                let (val, used) = vm.memory.load_element(off); // value
-                let (base_expr, base_depth) = word_slot_expr(val.data, &used.chunks);
-                depth = base_depth;
-                if depth < 6 {
-                    slot_expr = SlotExpr::DynamicArray {
-                        base: Box::new(base_expr),
-                    };
-                }
-            }
-            vm.stack.peek_mut()?.label = Some(Label::Keccak(depth, slot_expr));
+                None => SlotExpr::UnknownHash,
+            });
+            result.label = Some(Label::Keccak(depth, expr));
         }
         _ => (),
     };
