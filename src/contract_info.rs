@@ -6,7 +6,7 @@ use crate::{
     evm::code_iterator::disassemble,
     proxy::contract_proxy,
     selectors::function_selectors,
-    state_mutability::function_state_mutability,
+    state_mutability::MutabilityAnalysis,
     storage::contract_storage,
 };
 
@@ -247,22 +247,28 @@ pub fn contract_info(args: ContractInfoArgs) -> Contract {
         .then(|| crate::metadata::extract(args.code))
         .flatten();
 
-    let (basic_blocks, control_flow_graph): (Option<Vec<_>>, _) = if args.need_basic_blocks {
+    let selectors = args
+        .need_selectors
+        .then(|| function_selectors(args.code, GAS_LIMIT, metadata.as_ref()).0);
+    let need_mutability =
+        args.need_state_mutability && selectors.as_ref().is_some_and(|s| !s.is_empty());
+    let need_blocks = args.need_basic_blocks || need_mutability;
+    let (basic_blocks, control_flow_graph, mutability) = if need_blocks {
         let bb = basic_blocks(args.code);
-        let blocks = Some(bb.values().map(|bl| (bl.start, bl.end)).collect());
-        let cfg = if args.need_control_flow_graph {
-            Some(control_flow_graph(args.code, bb))
-        } else {
-            None
-        };
-        (blocks, cfg)
+        // Use the original blocks before CFG resolution splits or removes them.
+        let mutability = need_mutability.then(|| MutabilityAnalysis::new(args.code, bb.values()));
+        let blocks = args
+            .need_basic_blocks
+            .then(|| bb.values().map(|bl| (bl.start, bl.end)).collect());
+        let cfg = args
+            .need_control_flow_graph
+            .then(|| control_flow_graph(args.code, bb));
+        (blocks, cfg, mutability)
     } else {
-        (None, None)
+        (None, None, None)
     };
 
-    let functions = args.need_selectors.then(|| {
-        let (selectors, _selectors_gas_used) =
-            function_selectors(args.code, GAS_LIMIT, metadata.as_ref());
+    let functions = selectors.map(|selectors| {
         selectors
             .into_iter()
             .map(|(selector, (bytecode_offset, dispatch))| Function {
@@ -273,11 +279,9 @@ pub fn contract_info(args: ContractInfoArgs) -> Contract {
                 } else {
                     None
                 },
-                state_mutability: if args.need_state_mutability {
-                    Some(function_state_mutability(args.code, &selector, GAS_LIMIT))
-                } else {
-                    None
-                },
+                state_mutability: mutability
+                    .as_ref()
+                    .map(|analysis| analysis.function(&selector, bytecode_offset)),
                 bytecode_offset,
             })
             .collect::<Vec<_>>()
