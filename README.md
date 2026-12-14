@@ -235,7 +235,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>18ms&nbsp;·&nbsp;0.2s&nbsp;·&nbsp;23ms&nbsp;·&nbsp;79ms</td>
+  <td>17ms&nbsp;·&nbsp;0.2s&nbsp;·&nbsp;24ms&nbsp;·&nbsp;93ms</td>
   <td>2.0s</td>
   <td>28s<sup>*</sup></td>
   <td>86ms</td>
@@ -282,7 +282,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>92ms&nbsp;·&nbsp;0.6s&nbsp;·&nbsp;0.1s&nbsp;·&nbsp;0.5s</td>
+  <td>97ms&nbsp;·&nbsp;0.7s&nbsp;·&nbsp;0.1s&nbsp;·&nbsp;0.5s</td>
   <td>7.1s</td>
   <td>80s<sup>*</sup></td>
   <td>0.4s</td>
@@ -329,7 +329,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>70ms&nbsp;·&nbsp;0.3s&nbsp;·&nbsp;75ms&nbsp;·&nbsp;0.2s</td>
+  <td>70ms&nbsp;·&nbsp;0.3s&nbsp;·&nbsp;80ms&nbsp;·&nbsp;0.2s</td>
   <td>1.9s</td>
   <td>5.4s<sup>*</sup></td>
   <td>67ms</td>
@@ -356,7 +356,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>0.6s&nbsp;·&nbsp;1.5s&nbsp;·&nbsp;0.8s&nbsp;·&nbsp;1.8s</td>
+  <td>0.6s&nbsp;·&nbsp;1.5s&nbsp;·&nbsp;0.8s&nbsp;·&nbsp;1.6s</td>
   <td>111s<sup>*</sup></td>
  </tr>
  <tr><td colspan="4"></td></tr>
@@ -368,7 +368,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>3.0s&nbsp;·&nbsp;6.0s&nbsp;·&nbsp;3.6s&nbsp;·&nbsp;8.5s</td>
+  <td>2.7s&nbsp;·&nbsp;5.9s&nbsp;·&nbsp;3.8s&nbsp;·&nbsp;7.5s</td>
   <td>511s<sup>*</sup></td>
  </tr>
  <tr><td colspan="4"></td></tr>
@@ -380,7 +380,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>0.4s&nbsp;·&nbsp;0.9s&nbsp;·&nbsp;0.5s&nbsp;·&nbsp;1.2s</td>
+  <td>0.4s&nbsp;·&nbsp;1.0s&nbsp;·&nbsp;0.4s&nbsp;·&nbsp;1.0s</td>
   <td>12s<sup>*</sup></td>
  </tr>
 </table>
@@ -410,14 +410,14 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Errors&nbsp;strict</i></td>
-  <td>9.0% 🥇<br><sub>4107</sub></td>
+  <td>8.7% 🥇<br><sub>3950</sub></td>
   <td>70.9%<br><sub>32346</sub></td>
   <td>62.3%<br><sub>28429</sub></td>
   <td>41.3%<br><sub>18835</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>7.4s&nbsp;·&nbsp;7.6s&nbsp;·&nbsp;7.0s&nbsp;·&nbsp;14s</td>
+  <td>5.8s&nbsp;·&nbsp;5.8s&nbsp;·&nbsp;5.2s&nbsp;·&nbsp;10s</td>
   <td>3.1s</td>
   <td>29s<sup>*</sup></td>
   <td>112s<sup>*</sup></td>
@@ -433,14 +433,14 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Errors&nbsp;strict</i></td>
-  <td>8.9% 🥇<br><sub>19940</sub></td>
+  <td>8.6% 🥇<br><sub>19272</sub></td>
   <td>69.9%<br><sub>156081</sub></td>
   <td>60.9%<br><sub>136069</sub></td>
   <td>40.1%<br><sub>89519</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>35s&nbsp;·&nbsp;34s&nbsp;·&nbsp;33s&nbsp;·&nbsp;67s</td>
+  <td>29s&nbsp;·&nbsp;41s&nbsp;·&nbsp;26s&nbsp;·&nbsp;49s</td>
   <td>12s</td>
   <td>81s<sup>*</sup></td>
   <td>512s<sup>*</sup></td>
@@ -456,14 +456,14 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Errors&nbsp;strict</i></td>
-  <td>1.2% 🥇<br><sub>441</sub></td>
+  <td>0.9% 🥇<br><sub>330</sub></td>
   <td>100.0%<br><sub>38278</sub></td>
   <td>98.4%<br><sub>37650</sub></td>
   <td>100.0%<br><sub>38278</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>34s&nbsp;·&nbsp;31s&nbsp;·&nbsp;36s&nbsp;·&nbsp;71s</td>
+  <td>6.8s&nbsp;·&nbsp;6.5s&nbsp;·&nbsp;6.3s&nbsp;·&nbsp;12s</td>
   <td>2.0s</td>
   <td>5.5s<sup>*</sup></td>
   <td>12s<sup>*</sup></td>
@@ -504,7 +504,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>13s&nbsp;·&nbsp;24s&nbsp;·&nbsp;11s&nbsp;·&nbsp;47s</td>
+  <td>14s&nbsp;·&nbsp;24s&nbsp;·&nbsp;11s&nbsp;·&nbsp;46s</td>
   <td>888s</td>
   <td>36s</td>
   <td>9.8s</td>
@@ -519,7 +519,7 @@ dataset flow-challenge500, 500 contracts, 520,708 blocks
 
 See [benchmark/README.md](./benchmark/) for the methodology and commands to reproduce these results
 
-<i>versions: evmole v0.9.5; <a href="https://github.com/shazow/whatsabi">whatsabi</a> v0.25.0; <a href="https://github.com/acuarica/evm">sevm</a> v0.7.4; <a href="https://github.com/g00dv1n/evm-hound-rs">evm-hound-rs</a> v0.1.4; <a href="https://github.com/Jon-Becker/heimdall-rs">heimdall-rs</a> v0.9.3; <a href="https://github.com/nevillegrech/gigahorse-toolchain/tree/1b06cef82f0a29790e87f576eba6d6d793170d70">gigahorse</a> commit 1b06cef</i>
+<i>versions: evmole v0.10.2; <a href="https://github.com/shazow/whatsabi">whatsabi</a> v0.25.0; <a href="https://github.com/acuarica/evm">sevm</a> v0.7.4; <a href="https://github.com/g00dv1n/evm-hound-rs">evm-hound-rs</a> v0.1.4; <a href="https://github.com/Jon-Becker/heimdall-rs">heimdall-rs</a> v0.9.3; <a href="https://github.com/nevillegrech/gigahorse-toolchain/tree/1b06cef82f0a29790e87f576eba6d6d793170d70">gigahorse</a> commit 1b06cef</i>
 
 <sup>*</sup>: <b>sevm</b>, <b>heimdall-rs</b>, and <b>gigahorse</b> are full decompilers, not limited to extracting function selectors
 
