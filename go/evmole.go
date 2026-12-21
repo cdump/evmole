@@ -4,6 +4,8 @@
 // layout, control flow graphs, proxy implementation sources, and CBOR metadata
 // from Ethereum Virtual Machine bytecode.
 //
+// For Solidity-like pseudocode, see the [hosted decompiler API].
+//
 // Basic usage:
 //
 //	// Single contract analysis
@@ -20,6 +22,8 @@
 //		info, err := analyzer.ContractInfo(ctx, bytecode, opts)
 //		// ...
 //	}
+//
+// [hosted decompiler API]: https://evmole.com/docs
 package evmole
 
 import (

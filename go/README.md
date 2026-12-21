@@ -2,6 +2,10 @@
 
 Go bindings for [EVMole](https://github.com/cdump/evmole), which analyzes deployed EVM bytecode, even for unverified contracts. It finds function selectors, infers their arguments and state mutability, recovers persistent and transient storage layouts, detects proxy implementation sources, builds control-flow graphs, and extracts CBOR metadata.
 
+**[EVMole Decompiler](https://evmole.com/)** is a separate hosted service built on this library. It decompiles EVM bytecode into Solidity-like pseudocode and checks reconstructed functions against the original bytecode.
+
+[Hosted decompiler API](https://evmole.com/docs) · [Example JSON response](https://evmole.com/docs/weth9.json)
+
 ## Features
 
 - **No CGO required** - Pure Go implementation using WebAssembly (wazero)
