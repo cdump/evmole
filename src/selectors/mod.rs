@@ -57,11 +57,12 @@ fn analyze(
     ret: StepResult<Label>,
 ) -> Result<u8, Box<dyn std::error::Error>> {
     match ret {
+        // MLOAD can leave a fixed prefix above the four selector bytes.
         StepResult {
             op: op::XOR | op::EQ | op::SUB,
-            args: match_first_two!(elabel!(Label::Signature), s1),
+            args: match_first_two!(sig @ elabel!(Label::Signature), s1),
             ..
-        } => {
+        } if sig.data[..28] == s1.data[..28] => {
             let selector: Selector = s1.data[28..32]
                 .try_into()
                 .expect("4 bytes slice is always convertible to Selector");
