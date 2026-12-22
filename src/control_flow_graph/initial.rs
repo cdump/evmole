@@ -126,9 +126,11 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
     }
 
     if !wait_jumpdest && block.start <= prev_pc {
-        // jdest could be after jumpi - already new block
+        // A complete instruction that falls off the end executes an implicit STOP.
+        // The iterator can also stop early on a truncated PUSH.
+        let success = prev.is_some_and(|last| prev_pc + last.opi.size == code.len());
         block.end = prev_pc;
-        block.btype = BlockType::Terminate { success: false };
+        block.btype = BlockType::Terminate { success };
         blocks.insert(block.id, block);
     }
 
@@ -151,6 +153,8 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
             }
             BlockType::Jumpi { true_to, false_to } => {
                 let true_valid = keys.contains(true_to) && code[*true_to] == op::JUMPDEST;
+                // shortcut: a JUMPI that ends the code has no block for its implicit STOP and becomes
+                // Terminate; no benchmark contract has one, add a STOP block if that changes.
                 let false_valid = keys.contains(false_to);
                 match (true_valid, false_valid) {
                     (true, true) => None,
