@@ -1,12 +1,21 @@
-use super::op;
+use super::{U256, op};
 use alloy_primitives::hex;
 
 #[derive(Debug)]
 pub struct CodeOp<'a> {
-    #[allow(dead_code)]
     pub op: op::OpCode,
     pub opi: &'static op::OpCodeInfo,
     pub arg: &'a [u8],
+}
+
+impl CodeOp<'_> {
+    /// Decode a PUSH as an offset without truncating high bytes.
+    pub(crate) fn pushed_offset(&self) -> Option<usize> {
+        if !(op::PUSH0..=op::PUSH32).contains(&self.op) {
+            return None;
+        }
+        usize::try_from(U256::from_be_slice(self.arg)).ok()
+    }
 }
 
 pub fn iterate_code(

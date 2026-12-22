@@ -151,7 +151,8 @@ impl State {
         start_pc: usize,
         end_pc: Option<usize>,
     ) -> Option<StackSym> {
-        for (pc, CodeOp { op, opi, .. }) in iterate_code(code, start_pc, end_pc) {
+        for (pc, instruction) in iterate_code(code, start_pc, end_pc) {
+            let CodeOp { op, opi, .. } = instruction;
             // eprintln!("{} | {:?}", pc, opi);
             // Ensure the stack has at least (stack_in + 1) entries (the extra one preserves the initial Before)
             if self.stack.len() < opi.stack_in + 1 {
@@ -172,12 +173,13 @@ impl State {
             }
 
             match op {
-                op::PUSH1..=op::PUSH4 => {
-                    let n = (op - op::PUSH0) as usize;
-                    let mut args = [0u8; 4];
-                    args[4 - n..].copy_from_slice(&code[pc + 1..pc + 1 + n]);
-                    let value = u32::from_be_bytes(args) as usize;
-                    self.stack.push(StackSym::from_value(value, code));
+                op::PUSH0..=op::PUSH32 => {
+                    let value = instruction
+                        .pushed_offset()
+                        .map_or(StackSym::Other(pc), |value| {
+                            StackSym::from_value(value, code)
+                        });
+                    self.stack.push(value);
                 }
                 op::PC => self.stack.push(StackSym::from_value(pc, code)),
                 op::DUP1..=op::DUP16 => {
@@ -194,9 +196,12 @@ impl State {
                     let s1 = self.stack.pop().expect("Stack underflow in AND");
                     let s2 = self.stack.pop().expect("Stack underflow in AND");
                     let mask = u32::MAX as usize;
-                    if s1.known_value() == Some(mask) {
+                    if s1.known_value() == Some(mask) && s2.known_value().is_none_or(|v| v <= mask)
+                    {
                         self.stack.push(s2);
-                    } else if s2.known_value() == Some(mask) {
+                    } else if s2.known_value() == Some(mask)
+                        && s1.known_value().is_none_or(|v| v <= mask)
+                    {
                         self.stack.push(s1);
                     } else {
                         self.stack.push(StackSym::Other(pc));

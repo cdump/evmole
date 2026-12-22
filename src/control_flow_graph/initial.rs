@@ -9,16 +9,9 @@ use crate::evm::{
 
 use super::{Block, BlockType};
 
-fn is_static_jump(code: &[u8], prev_pc: usize) -> Option<usize> {
-    match code[prev_pc] {
-        prev_op @ op::PUSH1..=op::PUSH4 => {
-            let n = (prev_op - op::PUSH0) as usize;
-            let mut args = [0u8; 4];
-            args[4 - n..].copy_from_slice(&code[prev_pc + 1..prev_pc + 1 + n]);
-            Some(u32::from_be_bytes(args) as usize)
-        }
-        _ => None,
-    }
+// An oversized literal is a known invalid target. The block check rejects it.
+fn direct_target(prev: &CodeOp<'_>) -> Option<usize> {
+    matches!(prev.op, op::PUSH0..=op::PUSH32).then(|| prev.pushed_offset().unwrap_or(usize::MAX))
 }
 
 fn new_block(start: usize) -> Block {
@@ -36,11 +29,14 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
         return blocks;
     }
     let mut prev_pc = 0;
+    let mut prev = None;
     let mut block = new_block(0);
 
     let mut wait_jumpdest = false;
 
-    for (pc, CodeOp { op, opi, .. }) in iterate_code(code, 0, None) {
+    for (pc, instruction) in iterate_code(code, 0, None) {
+        let CodeOp { op, opi, .. } = instruction;
+        let previous = prev.replace(instruction);
         if wait_jumpdest {
             if op == op::JUMPDEST {
                 block.id = pc;
@@ -63,7 +59,7 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
             }
 
             op::JUMPI => {
-                block.btype = if let Some(true_to) = is_static_jump(code, prev_pc) {
+                block.btype = if let Some(true_to) = previous.as_ref().and_then(direct_target) {
                     BlockType::Jumpi {
                         true_to,
                         false_to: pc + 1,
@@ -80,7 +76,7 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
             }
 
             op::JUMP => {
-                block.btype = if let Some(to) = is_static_jump(code, prev_pc) {
+                block.btype = if let Some(to) = previous.as_ref().and_then(direct_target) {
                     BlockType::Jump { to }
                 } else {
                     BlockType::DynamicJump { to: Vec::new() }
@@ -173,7 +169,19 @@ pub fn initial_blocks(code: &[u8]) -> BTreeMap<usize, Block> {
 
 #[cfg(test)]
 mod tests {
-    use super::initial_blocks;
+    use super::{BlockType, initial_blocks};
+    use alloy_primitives::hex;
+
+    #[test]
+    fn oversized_jump_targets_are_statically_invalid() {
+        // JUMPI to 2^32 can fall through. JUMP to 2^64 always fails.
+        let blocks = initial_blocks(&hex!("34 640100000000 57 68010000000000000000 56"));
+        assert!(matches!(blocks[&0].btype, BlockType::Jump { to: 8 }));
+        assert!(matches!(
+            blocks[&8].btype,
+            BlockType::Terminate { success: false }
+        ));
+    }
 
     #[test]
     fn empty_code_has_no_blocks() {
