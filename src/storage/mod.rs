@@ -915,7 +915,7 @@ fn analyze_one_function(
     code: &[u8],
     selector: Selector,
     arguments: &[DynSolType],
-    is_fallback: bool,
+    entry: Option<usize>,
     gas_limit: u32,
 ) -> SlotHashMap {
     let calldata = CallDataImpl::<Label>::new(selector, arguments);
@@ -924,8 +924,8 @@ fn analyze_one_function(
     let mut st = Storage::default();
     let mut gas_used = 0;
 
-    if !is_fallback {
-        if let Some(g) = execute_until_function_start(&mut vm, gas_limit) {
+    if let Some(entry) = entry {
+        if let Some(g) = execute_until_function_start(&mut vm, entry, gas_limit) {
             gas_used += g;
         } else {
             return st.loaded;
@@ -1104,13 +1104,18 @@ where
         fallback_selector = val.to_be_bytes();
     }
 
-    for &(selector, _, ref arguments) in &functions {
-        let loaded =
-            analyze_one_function(code, selector, arguments.as_ref(), false, real_gas_limit);
+    for &(selector, entry, ref arguments) in &functions {
+        let loaded = analyze_one_function(
+            code,
+            selector,
+            arguments.as_ref(),
+            Some(entry),
+            real_gas_limit,
+        );
         collect_slot_records(&mut slot_records, selector, loaded);
     }
 
-    let fallback = analyze_one_function(code, fallback_selector, &[], true, real_gas_limit);
+    let fallback = analyze_one_function(code, fallback_selector, &[], None, real_gas_limit);
     collect_slot_records(&mut slot_records, fallback_selector, fallback);
 
     StorageLayouts {

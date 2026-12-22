@@ -329,7 +329,7 @@ impl<'a> MutabilityAnalysis<'a> {
             let mut vm = Vm::new(self.code, &calldata);
             let mut result = Effect::Pure;
             let remaining = GAS_LIMIT - gas_used;
-            if let Some(gas) = execute_until_function_start(&mut vm, remaining) {
+            if let Some(gas) = execute_until_function_start(&mut vm, entry, remaining) {
                 self.analyze_view_pure(vm, &mut result, remaining - gas, 0);
             }
             result

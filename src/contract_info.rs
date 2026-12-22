@@ -275,7 +275,12 @@ pub fn contract_info(args: ContractInfoArgs) -> Contract {
                 selector,
                 dispatch,
                 arguments: if args.need_arguments {
-                    Some(function_arguments(args.code, &selector, GAS_LIMIT))
+                    Some(function_arguments(
+                        args.code,
+                        &selector,
+                        bytecode_offset,
+                        GAS_LIMIT,
+                    ))
                 } else {
                     None
                 },

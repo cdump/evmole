@@ -1,6 +1,6 @@
 use crate::{
     DynSolType,
-    evm::{U256, VAL_0_B, VAL_1, VAL_1_B, calldata::CallData, op, vm::Vm},
+    evm::{U256, VAL_1, calldata::CallData, vm::Vm},
 };
 
 macro_rules! match_first_two {
@@ -21,49 +21,29 @@ macro_rules! elabel {
 pub(crate) use elabel;
 pub(crate) use match_first_two;
 
-/// Executes the EVM until it reaches the start of a function identified by its selector
-pub fn execute_until_function_start<T, U>(vm: &mut Vm<T, U>, gas_limit: u32) -> Option<u32>
+/// Replay the dispatcher up to the discovered entry, preserving its stack and
+/// memory. A fallthrough can enter at an instruction other than JUMPDEST.
+/// Never start an analysis at an offset this execution did not reach.
+pub fn execute_until_function_start<T, U>(
+    vm: &mut Vm<T, U>,
+    entry: usize,
+    gas_limit: u32,
+) -> Option<u32>
 where
     T: Clone + std::fmt::Debug + std::cmp::Eq,
     U: CallData<T>,
 {
-    let mut gas_used = 0;
-    let mut found = false;
+    if entry >= vm.code.len() {
+        return None;
+    }
+    let mut gas_used = 0u32;
     while !vm.stopped {
-        let ret = match vm.step() {
-            Ok(v) => v,
-            Err(_e) => {
-                // println!("{}", _e);
-                return None;
-            }
-        };
-
-        gas_used += ret.gas_used;
+        gas_used = gas_used.checked_add(vm.step().ok()?.gas_used)?;
         if gas_used > gas_limit {
             return None;
         }
-
-        if found && ret.op == op::JUMPI {
+        if vm.pc == entry && !vm.stopped {
             return Some(gas_used);
-        }
-
-        // Look for selector comparison operations
-        if matches!(ret.op, op::EQ | op::XOR | op::SUB) {
-            let stack_top = vm
-                .stack
-                .peek()
-                .expect("always safe unless bug in vm.rs")
-                .data;
-
-            let is_selector_match = if ret.op == op::EQ {
-                stack_top == VAL_1_B
-            } else {
-                stack_top == VAL_0_B
-            };
-
-            if is_selector_match && ret.args[0].data[28..32] == vm.calldata.selector() {
-                found = true;
-            }
         }
     }
     None
