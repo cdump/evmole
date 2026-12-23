@@ -51,6 +51,8 @@ pub struct Vm<'a, T, U> {
     pub pc: usize,
     pub stack: Stack<T>,
     pub memory: Memory<T>,
+    /// Label for opaque bytes sampled by EXTCODECOPY.
+    pub external_label: Option<T>,
     pub stopped: bool,
     pub calldata: &'a U,
 }
@@ -87,6 +89,7 @@ where
             pc: 0,
             stack: Stack::<T>::new(),
             memory: Memory::<T>::new(),
+            external_label: None,
             stopped: code.is_empty(),
             calldata,
         }
@@ -98,6 +101,7 @@ where
             pc: self.pc,
             stack: self.stack.clone(),
             memory: self.memory.clone(),
+            external_label: self.external_label.clone(),
             stopped: self.stopped,
             calldata: self.calldata,
         }
@@ -511,11 +515,24 @@ where
             }
 
             op::EXTCODECOPY => {
-                self.stack.pop()?;
-                self.stack.pop()?;
-                self.stack.pop()?;
-                self.stack.pop()?;
-                Ok(StepResult::new(op, 100))
+                self.stack.pop()?; // address
+                let dest = self.stack.pop()?;
+                self.stack.pop()?; // source offset
+                let size = usize::try_from(self.stack.pop()?)?;
+                let mut ret = StepResult::new(op, 100);
+                if size == 0 {
+                    return Ok(ret);
+                }
+                if size > 32768 {
+                    return Err(UnsupportedOpError { op }.into());
+                }
+
+                // The bytes are unknown, but they replace any earlier values and labels.
+                let dest = u32::try_from(dest)?;
+                self.memory
+                    .store(dest, vec![0; size], self.external_label.clone());
+                ret.gas_used += 3 * size.div_ceil(32) as u32;
+                Ok(ret)
             }
 
             op::RETURNDATASIZE => {
@@ -969,6 +986,7 @@ mod tests {
         for opcode in [
             op::CALLDATACOPY,
             op::CODECOPY,
+            op::EXTCODECOPY,
             op::RETURNDATACOPY,
             op::MCOPY,
         ] {
@@ -977,6 +995,9 @@ mod tests {
             vm.stack.push_uint(U256::ZERO);
             vm.stack.push_uint(U256::MAX);
             vm.stack.push_uint(U256::MAX);
+            if opcode == op::EXTCODECOPY {
+                vm.stack.push_uint(U256::ZERO);
+            }
 
             vm.exec_opcode(opcode).unwrap();
 

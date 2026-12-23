@@ -593,7 +593,8 @@ pub fn contract_proxy(code: &[u8]) -> Vec<ProxySource> {
         selector_hashes: BTreeSet::new(),
         targets: BTreeSet::new(),
     };
-    let vm = Vm::new(code, &probe);
+    let mut vm = Vm::new(code, &probe);
+    vm.external_label = OUTSIDE;
     explore(vm, &mut st, None, GAS_LIMIT, 0);
     st.targets.into_iter().collect()
 }
