@@ -113,29 +113,23 @@ impl Info {
             end_key = max(end_key, n_elements * 32);
         }
 
-        let q: Vec<_> = (start_key..=end_key)
-            .step_by(32)
-            .flat_map(|k| {
-                self.children
-                    .get(&k)
-                    .map_or(vec![DynSolType::Uint(256)], |val| val.to_alloy_type(false))
-                    .into_iter()
-            })
-            .collect();
-
-        let c = if q.len() > 1 && !is_root {
-            vec![DynSolType::Tuple(q.clone())]
-        } else {
-            q.clone()
-        };
+        let mut q = Vec::new();
+        for k in (start_key..=end_key).step_by(32) {
+            if let Some(child) = self.children.get(&k) {
+                q.extend(child.to_alloy_type(false));
+            } else {
+                q.push(DynSolType::Uint(256));
+            }
+        }
 
         match self.tinfo {
             Some(InfoVal::Array(_)) => {
-                vec![if q.len() == 1 {
-                    DynSolType::Array(Box::new(q[0].clone()))
+                let element = if q.len() == 1 {
+                    q.pop().unwrap()
                 } else {
-                    DynSolType::Array(Box::new(DynSolType::Tuple(q)))
-                }]
+                    DynSolType::Tuple(q)
+                };
+                return vec![DynSolType::Array(Box::new(element))];
             }
             Some(InfoVal::Dynamic(_)) => {
                 if end_key == 0 && self.children.is_empty() {
@@ -154,12 +148,16 @@ impl Info {
                             .tinfo
                             .is_none()
                     {
-                        return vec![DynSolType::Array(Box::new(q[1].clone()))];
+                        return vec![DynSolType::Array(Box::new(q.swap_remove(1)))];
                     }
                 }
-                c
             }
-            None => c,
+            None => {}
+        }
+        if q.len() > 1 && !is_root {
+            vec![DynSolType::Tuple(q)]
+        } else {
+            q
         }
     }
 }
