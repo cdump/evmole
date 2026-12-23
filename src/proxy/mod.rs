@@ -432,10 +432,9 @@ fn observe(
                 let source =
                     input.and_then(|(data, chunks)| st.call_source(&ret.args[0], &data, &chunks));
                 let word = st.call(source);
-                if let (Some(off), Some(size)) = (u32_of(&ret.exargs[3]), u32_of(&ret.exargs[4]))
-                    && size >= 32
-                {
-                    vm.memory.store(off, word.to_vec(), OUTSIDE);
+                if let (Some(off), Some(size)) = (u32_of(&ret.exargs[3]), u32_of(&ret.exargs[4])) {
+                    let copied = word.len().min(size as usize);
+                    vm.memory.store(off, word[..copied].to_vec(), OUTSIDE);
                 }
                 *last_return = Some(word);
             }
