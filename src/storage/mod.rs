@@ -937,46 +937,26 @@ fn analyze_one_function(
         gas_used += analyze_rec(vm, &mut st, gas_limit - gas_used, 0);
     }
 
+    for elements in st.loaded.values_mut() {
+        // Full-slot and container types cannot start mid-slot. Among the
+        // remaining observations, prefer strings, then mappings.
+        elements.retain(|e| {
+            let e = e.borrow();
+            e.rshift == 0 || !e.stype.requires_zero_offset()
+        });
+        if elements.len() < 2 {
+            continue;
+        }
+        if elements.iter().any(|e| e.borrow().stype.is_string_like()) {
+            elements.retain(|e| e.borrow().stype.is_string_like());
+        } else if elements
+            .iter()
+            .any(|e| matches!(e.borrow().stype, StorageType::Map(..)))
+        {
+            elements.retain(|e| matches!(e.borrow().stype, StorageType::Map(..)));
+        }
+    }
     st.loaded
-        .into_iter()
-        .map(|(k, v)| {
-            // Filter out impossible packed entries: full-slot/container types cannot start mid-slot.
-            let v: Vec<_> = v
-                .into_iter()
-                .filter(|e| {
-                    let br = e.borrow();
-                    !(br.rshift > 0 && br.stype.requires_zero_offset())
-                })
-                .collect();
-            let string_like_elements: Vec<_> = v
-                .iter()
-                .filter(|e| e.borrow().stype.is_string_like())
-                .cloned()
-                .collect();
-            let map_elements: Vec<_> = v
-                .clone()
-                .into_iter()
-                .filter(|e| {
-                    let br = e.borrow();
-                    if let StorageType::Map(_, _) = br.stype {
-                        br.rshift == 0
-                    } else {
-                        false
-                    }
-                })
-                .collect();
-            (
-                k,
-                if !string_like_elements.is_empty() {
-                    string_like_elements
-                } else if !map_elements.is_empty() {
-                    map_elements
-                } else {
-                    v
-                },
-            )
-        })
-        .collect()
 }
 
 type SlotRecords = BTreeMap<(Slot, u8), Vec<(Selector, StorageElement)>>;
