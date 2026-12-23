@@ -346,18 +346,11 @@ fn origin_of(chunks: &MemoryChunks<Origin>) -> Option<Origin> {
 fn observe(
     vm: &mut Vm<Origin, Probe>,
     st: &mut State,
-    last_return: &mut Option<[u8; 32]>,
     ret: StepResult<Origin>,
 ) -> Result<Option<usize>, Box<dyn error::Error>> {
     match ret.op {
-        op::RETURNDATASIZE => {
-            let called = last_return.is_some();
-            let mut data = [0; 32];
-            data[31] = if called { 32 } else { 0 };
-            *vm.stack.peek_mut()? = Element {
-                data,
-                label: if called { OUTSIDE } else { None },
-            };
+        op::RETURNDATASIZE if !vm.returndata.is_empty() => {
+            vm.stack.peek_mut()?.label = OUTSIDE;
         }
 
         op::SLOAD | op::TLOAD => {
@@ -436,25 +429,24 @@ fn observe(
                     let copied = word.len().min(size as usize);
                     vm.memory.store(off, word[..copied].to_vec(), OUTSIDE);
                 }
-                *last_return = Some(word);
+                vm.returndata = word.to_vec().into();
             }
         }
 
-        op::RETURNDATACOPY => {
-            if let (Some(word), Some(off), Some(src), Some(size)) = (
-                *last_return,
+        op::RETURNDATACOPY if !vm.returndata.is_empty() => {
+            if let (Some(off), Some(src), Some(size)) = (
                 u32_of(&ret.args[0]),
                 u32_of(&ret.args[1]),
                 u32_of(&ret.exargs[0]),
             ) && size > 0
                 && size <= 2048
             {
-                let mut data = vec![0; size as usize];
-                let src = src as usize;
-                if src < 32 {
-                    let n = (32 - src).min(data.len());
-                    data[..n].copy_from_slice(&word[src..src + n]);
-                }
+                let mut data = vm
+                    .returndata
+                    .get(src as usize..)
+                    .unwrap_or_default()
+                    .to_vec();
+                data.resize(size as usize, 0);
                 vm.memory.store(off, data, OUTSIDE);
             }
         }
@@ -513,13 +505,7 @@ fn observe(
     Ok(None)
 }
 
-fn explore(
-    mut vm: Vm<Origin, Probe>,
-    st: &mut State,
-    mut last_return: Option<[u8; 32]>,
-    gas_limit: u32,
-    depth: u32,
-) -> u32 {
+fn explore(mut vm: Vm<Origin, Probe>, st: &mut State, gas_limit: u32, depth: u32) -> u32 {
     let mut gas_used: u32 = 0;
     while !vm.stopped {
         let ret = match vm.step() {
@@ -530,14 +516,14 @@ fn explore(
         if gas_used > gas_limit {
             break;
         }
-        match observe(&mut vm, st, &mut last_return, ret) {
+        match observe(&mut vm, st, ret) {
             Err(_) => break,
             Ok(Some(other_pc)) => {
                 if depth < MAX_DEPTH && other_pc < vm.code.len() {
                     let mut forked = vm.fork();
                     forked.pc = other_pc;
                     let budget = (gas_limit - gas_used) / 2;
-                    let spent = explore(forked, st, last_return, budget, depth + 1);
+                    let spent = explore(forked, st, budget, depth + 1);
                     gas_used = gas_used.saturating_add(spent);
                 }
             }
@@ -594,7 +580,7 @@ pub fn contract_proxy(code: &[u8]) -> Vec<ProxySource> {
     };
     let mut vm = Vm::new(code, &probe);
     vm.external_label = OUTSIDE;
-    explore(vm, &mut st, None, GAS_LIMIT, 0);
+    explore(vm, &mut st, GAS_LIMIT, 0);
     st.targets.into_iter().collect()
 }
 

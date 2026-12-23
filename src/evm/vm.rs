@@ -6,8 +6,8 @@ use super::{
     op,
     stack::Stack,
 };
-use super::{VAL_0_B, VAL_1, VAL_1_B, VAL_1M_B, VAL_32, VAL_256, VAL_1024_B};
-use std::{error, fmt};
+use super::{VAL_0_B, VAL_1, VAL_1_B, VAL_1M_B, VAL_32, VAL_256};
+use std::{borrow::Cow, error, fmt};
 
 #[derive(Debug)]
 pub struct UnsupportedOpError {
@@ -51,6 +51,8 @@ pub struct Vm<'a, T, U> {
     pub pc: usize,
     pub stack: Stack<T>,
     pub memory: Memory<T>,
+    /// Starts empty in a new call frame. Each fork carries its own result.
+    pub returndata: Cow<'static, [u8]>,
     /// Label for opaque bytes sampled by EXTCODECOPY.
     pub external_label: Option<T>,
     pub stopped: bool,
@@ -89,6 +91,7 @@ where
             pc: 0,
             stack: Stack::<T>::new(),
             memory: Memory::<T>::new(),
+            returndata: Cow::Borrowed(&[]),
             external_label: None,
             stopped: code.is_empty(),
             calldata,
@@ -101,6 +104,7 @@ where
             pc: self.pc,
             stack: self.stack.clone(),
             memory: self.memory.clone(),
+            returndata: self.returndata.clone(),
             external_label: self.external_label.clone(),
             stopped: self.stopped,
             calldata: self.calldata,
@@ -537,7 +541,7 @@ where
             }
 
             op::RETURNDATASIZE => {
-                self.stack.push_data(VAL_1024_B);
+                self.stack.push_uint(U256::from(self.returndata.len()));
                 Ok(StepResult::new(op, 2))
             }
 
@@ -702,6 +706,7 @@ where
                     self.stack.pop()?;
                 }
                 self.stack.push_data(VAL_0_B);
+                self.returndata = Cow::Borrowed(&[]);
                 Ok(StepResult::new(op, 32000))
             }
 
@@ -734,6 +739,7 @@ where
                     ret.exargs.push(p5); // ret size
                 }
 
+                self.returndata = Cow::Borrowed(&[0; 1024]);
                 self.stack.push_data(VAL_1_B); // success
 
                 Ok(ret)
