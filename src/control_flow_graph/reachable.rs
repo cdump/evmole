@@ -47,6 +47,9 @@ pub fn get_reachable_nodes(
                     true_to: _,
                     false_to,
                 } => {
+                    // The splitter never emits entries in true_to, so the first pass
+                    // only needs the fallthrough. The resolver can fill true_to later.
+                    // This walk still skips those targets during final pruning.
                     queue.push(false_to);
                 }
             }
@@ -94,6 +97,7 @@ pub(crate) fn extend_reachable_nodes(
                 true_to: _,
                 false_to,
             } => {
+                // The resolver supplies true targets through seeds and witness_targets.
                 queue.push(false_to);
             }
         }
