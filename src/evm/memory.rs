@@ -308,6 +308,66 @@ where
 mod tests {
     use super::*;
 
+    /// A load reads, byte by byte, the last write that covers each byte, and joins the bytes one
+    /// label gave in a row.
+    #[test]
+    fn a_load_is_each_byte_from_its_last_write() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut below = |n: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 33) % n) as usize
+        };
+        for _ in 0..200 {
+            let mut memory: Memory<u8> = Memory::new();
+            for _ in 0..below(24) {
+                let offset = below(96) as u32;
+                let label = (below(3) != 0).then(|| below(4) as u8);
+                match (below(8), label) {
+                    (0, Some(label)) => memory.store_symbolic_empty(offset, label),
+                    _ => {
+                        let data = (0..below(40)).map(|_| below(256) as u8).collect();
+                        memory.store(offset, data, label)
+                    }
+                }
+            }
+            let (offset, size) = (below(120), below(64));
+            let mut bytes = vec![0u8; size];
+            let mut chunks: Vec<MemoryChunk<u8>> = Vec::new();
+            for (idx, byte) in bytes.iter_mut().enumerate() {
+                let at = idx + offset;
+                let Some((off, el)) =
+                    memory.data.iter().rev().find(|(off, el)| {
+                        (*off as usize..*off as usize + el.data.len()).contains(&at)
+                    })
+                else {
+                    continue;
+                };
+                let rel = at - *off as usize;
+                *byte = el.data[rel];
+                let Some(label) = el.label else { continue };
+                match chunks.last_mut() {
+                    Some(last)
+                        if last.src_label == label
+                            && last.src_range.end == rel
+                            && last.dst_range.end == idx =>
+                    {
+                        last.src_range.end += 1;
+                        last.dst_range.end += 1;
+                    }
+                    _ => chunks.push(MemoryChunk {
+                        dst_range: idx..idx + 1,
+                        src_range: rel..rel + 1,
+                        src_label: label,
+                    }),
+                }
+            }
+            let (loaded, layout) = memory.load(offset as u32, size as u32);
+            assert_eq!((loaded, layout.chunks), (bytes, chunks), "{memory:?}");
+        }
+    }
+
     #[test]
     fn test_new_memory_is_empty() {
         let mem: Memory<String> = Memory::new();
