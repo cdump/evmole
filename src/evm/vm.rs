@@ -489,7 +489,6 @@ where
                 }
 
                 let mem_off: u32 = (&raws0).try_into()?;
-                let src_off: usize = U256::from_be_bytes(raws1.data).try_into()?;
                 let size: usize = size_value.try_into()?;
 
                 if size > 32768 {
@@ -497,7 +496,9 @@ where
                 } else {
                     let mut data: Vec<u8> = vec![0; size];
                     let code_len = self.code.len();
-                    if src_off < code_len {
+                    if let Ok(src_off) = usize::try_from(raws1)
+                        && src_off < code_len
+                    {
                         let n = std::cmp::min(size, code_len - src_off);
                         data[0..n].copy_from_slice(&self.code[src_off..src_off + n]);
                     }
