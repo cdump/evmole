@@ -379,14 +379,23 @@ fn calldata_words(size: &Element<Label>, bound: &Element<Label>) -> Option<usize
         .then_some(bytes / 32)
 }
 
+enum Action {
+    Continue,
+    RetryWithSize(u32),
+}
+
 fn analyze(
     vm: &mut Vm<Label, CallDataImpl>,
     args: &mut ArgsResult,
     ret: StepResult<Label>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if args.decoder_active && args.data.children.is_empty() && args.min_head_words.is_none() {
+) -> Result<Action, Box<dyn std::error::Error>> {
+    if ret.op == op::CALLDATASIZE {
+        // Label it even after the size guard: in a replay it is a small number
+        // that would otherwise look like a constant enum bound.
+        vm.stack.peek_mut()?.label = Some(Label::CallDataSize);
+    }
+    if args.decoder_active && args.data.children.is_empty() {
         match (ret.op, &ret.args) {
-            (op::CALLDATASIZE, _) => vm.stack.peek_mut()?.label = Some(Label::CallDataSize),
             // Solidity emits both sub(calldatasize(), 4) and add(calldatasize(), not(3)).
             (op::SUB, [elabel!(Label::CallDataSize), other])
                 if other.label.is_none() && other.data == VAL_4.to_be_bytes() =>
@@ -399,10 +408,21 @@ fn analyze(
                 vm.stack.peek_mut()?.label = Some(Label::PayloadSize);
             }
             (op::LT | op::SLT, [size, bound]) | (op::GT | op::SGT, [bound, size]) => {
-                if let Some(words) = calldata_words(size, bound)
+                if args.min_head_words.is_none()
+                    && let Some(words) = calldata_words(size, bound)
                     && is_empty_revert_guard(vm, false)
                 {
                     args.min_head_words = Some(words);
+                }
+            }
+            // Older Vyper decoders require one exact size. A nonzero
+            // difference or XOR rejects the sample, as does a false EQ.
+            (op::EQ | op::XOR | op::SUB, [a, b]) => {
+                if vm.calldata.exact_size.is_none()
+                    && let Some(words) = calldata_words(a, b).or_else(|| calldata_words(b, a))
+                    && is_empty_revert_guard(vm, ret.op == op::EQ)
+                {
+                    return Ok(Action::RetryWithSize(4 + 32 * words as u32));
                 }
             }
             _ => {}
@@ -456,7 +476,7 @@ fn analyze(
             // Inserted directly: mark_not_bool would drop the new hint.
             args.not_bool
                 .insert([val.path.as_slice(), &[val.offset]].concat());
-            return Ok(());
+            return Ok(Action::Continue);
         }
     }
     if matches!(
@@ -488,7 +508,7 @@ fn analyze(
     {
         // A literal zero size reads no calldata on any input, so it is no evidence of an
         // argument; the VM stored nothing for it either.
-        return Ok(());
+        return Ok(Action::Continue);
     }
     match ret {
         StepResult {
@@ -574,10 +594,8 @@ fn analyze(
             ..
         } => {
             if let Ok(off) = u32::try_from(el)
-                && (4..131072 - 1024).contains(&off)
+                && vm.calldata.is_argument_offset(off)
             {
-                // 131072 is constant from ./calldata.rs
-                // -1024: cut 'trustedForwarder'
                 args.get_or_create(&[off - 4]);
 
                 let new_label = Some(Label::Arg(Val {
@@ -1031,6 +1049,9 @@ fn analyze(
                     // Move to the source word selected by this load or copy.
                     val.offset += u32::try_from(start)?;
                     if op == op::MLOAD && val.path.is_empty() {
+                        if !vm.calldata.is_argument_offset(val.offset + 4) {
+                            return Ok(Action::Continue);
+                        }
                         args.get_or_create(&[val.offset]);
                     }
                     Some(Label::Arg(val))
@@ -1056,7 +1077,7 @@ fn analyze(
 
         _ => (),
     };
-    Ok(())
+    Ok(Action::Continue)
 }
 
 /// Infer arguments from the entry discovered for this selector.
@@ -1066,53 +1087,59 @@ pub(crate) fn function_arguments(
     entry: usize,
     gas_limit: u32,
 ) -> Vec<DynSolType> {
-    let calldata = CallDataImpl {
+    let mut calldata = CallDataImpl {
         selector: *selector,
+        exact_size: None,
     };
-    let mut vm = Vm::new(code, &calldata);
-    let mut args = ArgsResult {
-        decoder_active: true,
-        ..ArgsResult::default()
-    };
-    let mut gas_used = 0;
-    let real_gas_limit = if gas_limit == 0 {
-        5e4 as u32
-    } else {
-        gas_limit
-    };
-
-    if let Some(g) = execute_until_function_start(&mut vm, entry, real_gas_limit) {
-        gas_used += g;
-    } else {
-        return vec![];
-    }
-
-    // Read Vyper's minimum calldata size to recover head words that the one
-    // concrete execution path never reads.
-    let mut min_calldata_words = direct_min_calldata_words(vm.code, vm.pc);
-    if let Ok(packed) = vm.stack.peek()
-        && let Some(words) = dense_min_calldata_words(vm.code, vm.pc, packed)
-    {
-        min_calldata_words = Some(words);
-    }
-
-    while !vm.stopped {
-        let ret = match vm.step() {
-            Ok(v) => v,
-            Err(_e) => {
-                // println!("{}", _e);
-                break;
-            }
+    let mut gas_left = if gas_limit == 0 { 50_000 } else { gas_limit };
+    let (mut args, min_calldata_words) = 'probe: loop {
+        let mut vm = Vm::new(code, &calldata);
+        let Some(gas) = execute_until_function_start(&mut vm, entry, gas_left) else {
+            return vec![];
         };
-        gas_used += ret.gas_used;
-        if gas_used > real_gas_limit {
-            break;
+        gas_left -= gas;
+        let mut args = ArgsResult {
+            decoder_active: true,
+            ..ArgsResult::default()
+        };
+
+        // Read Vyper's minimum calldata size to recover head words that the one
+        // concrete execution path never reads.
+        let mut min_calldata_words = direct_min_calldata_words(vm.code, vm.pc);
+        if let Ok(packed) = vm.stack.peek()
+            && let Some(words) = dense_min_calldata_words(vm.code, vm.pc, packed)
+        {
+            min_calldata_words = Some(words);
         }
 
-        if analyze(&mut vm, &mut args, ret).is_err() {
-            break;
+        while !vm.stopped {
+            let Ok(ret) = vm.step() else {
+                break;
+            };
+            let Some(remaining) = gas_left.checked_sub(ret.gas_used) else {
+                break;
+            };
+            gas_left = remaining;
+
+            match analyze(&mut vm, &mut args, ret) {
+                Ok(Action::Continue) => {}
+                Ok(Action::RetryWithSize(size)) => {
+                    // Replay once with the remaining gas so all uses of CALLDATASIZE agree.
+                    calldata.exact_size = Some(size);
+                    continue 'probe;
+                }
+                Err(_) => break,
+            }
         }
-    }
+        // An exact size is also a lower bound. Only use it to complete a
+        // static head once the decoder has read its first word.
+        if let Some(size) = calldata.exact_size
+            && args.data.children.contains_key(&0)
+        {
+            args.min_head_words = Some((size as usize - 4) / 32);
+        }
+        break (args, min_calldata_words);
+    };
 
     // A single array without decoded elements contributes a length word to
     // the minimum tail size. Exclude that word when recovering its ABI head.

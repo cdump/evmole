@@ -4,6 +4,14 @@ use std::error;
 
 pub(super) struct CallDataImpl {
     pub selector: [u8; 4],
+    pub exact_size: Option<u32>,
+}
+
+impl CallDataImpl {
+    pub fn is_argument_offset(&self, offset: u32) -> bool {
+        // Disregard reads near the end of the large sample (trusted forwarders).
+        (4..self.exact_size.unwrap_or(131072 - 1024)).contains(&offset)
+    }
 }
 
 impl CallData<Label> for CallDataImpl {
@@ -42,6 +50,6 @@ impl CallData<Label> for CallDataImpl {
     }
 
     fn len(&self) -> U256 {
-        VAL_131072
+        self.exact_size.map_or(VAL_131072, U256::from)
     }
 }
