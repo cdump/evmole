@@ -958,17 +958,45 @@ fn analyze(
         }
 
         StepResult {
-            op: op::MLOAD,
-            memory_load: Some(memory_load),
+            op: op @ (op::MLOAD | op::MCOPY),
+            memory_load: Some(load),
+            args: [dest, ..],
             ..
         } => {
-            if memory_load.chunks.len() == 1
-                && memory_load.size == 32
-                && memory_load.chunks[0].dst_range.start == 0
-                && memory_load.chunks[0].dst_range.end == 32
-                && let Label::Arg(val) = &memory_load.chunks[0].src_label
+            if let [chunk] = load.chunks.as_slice()
+                && let Label::Arg(val) = &chunk.src_label
             {
-                vm.stack.peek_mut()?.label = Some(Label::Arg(val.clone()));
+                let start = chunk.src_range.start;
+                let complete = chunk.dst_range == (0..load.size as usize);
+                let aligned = val.path.is_empty()
+                    && val.offset.is_multiple_of(32)
+                    && start.is_multiple_of(32);
+                let label = if (complete || op == op::MCOPY) && (start == 0 || aligned) {
+                    let mut val = val.clone();
+                    // CALLDATACOPY labels the entire write with its first word.
+                    // Move to the source word selected by this load or copy.
+                    val.offset += u32::try_from(start)?;
+                    if op == op::MLOAD && val.path.is_empty() {
+                        args.get_or_create(&[val.offset]);
+                    }
+                    Some(Label::Arg(val))
+                } else {
+                    None
+                };
+                if op == op::MLOAD {
+                    vm.stack.peek_mut()?.label = label;
+                } else {
+                    // The VM labels the entire copy. Keep the label only on the
+                    // bytes that came from the argument, not on their neighbors.
+                    let dest = u32::try_from(dest)?;
+                    if let Some(copy) = vm.memory.last_mut(dest) {
+                        copy.label = None;
+                        let data = copy.data[chunk.dst_range.clone()].to_vec();
+                        if let Some(at) = dest.checked_add(u32::try_from(chunk.dst_range.start)?) {
+                            vm.memory.store(at, data, label);
+                        }
+                    }
+                }
             }
         }
 
