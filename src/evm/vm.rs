@@ -113,17 +113,18 @@ where
 
     pub fn step(&mut self) -> Result<StepResult<T>, Box<dyn error::Error>> {
         let op = self.code[self.pc];
-        let ret = self.exec_opcode(op)?;
+        // Returned as it came: unwrapping it here copies the large result twice.
+        let ret = self.exec_opcode(op);
+        if ret.is_ok() {
+            if op != op::JUMP && op != op::JUMPI {
+                self.pc += 1
+            }
 
-        if op != op::JUMP && op != op::JUMPI {
-            self.pc += 1
+            if self.pc >= self.code.len() {
+                self.stopped = true;
+            }
         }
-
-        if self.pc >= self.code.len() {
-            self.stopped = true;
-        }
-
-        Ok(ret)
+        ret
     }
 
     #[allow(clippy::type_complexity)]
