@@ -2,7 +2,7 @@ use crate::{
     DynSolType, Selector,
     collections::HashSet,
     evm::{
-        U256, VAL_0_B, VAL_1, VAL_1_B, VAL_32_B,
+        U256, VAL_0_B, VAL_1, VAL_1_B, VAL_4, VAL_32_B,
         element::Element,
         op,
         vm::{StepResult, Vm},
@@ -18,6 +18,8 @@ use calldata::CallDataImpl;
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Label {
     CallData,
+    CallDataSize,
+    PayloadSize,
     Arg(Val),
     IsZeroResult(Val),
 }
@@ -167,6 +169,7 @@ struct ArgsResult {
     data: Info,
     not_bool: HashSet<Vec<u32>>,
     decoder_active: bool,
+    min_head_words: Option<usize>,
 }
 
 impl ArgsResult {
@@ -265,7 +268,7 @@ impl ArgsResult {
     }
 }
 
-fn guard_failure_pc(code: &[u8], mut pc: usize, less_than: bool) -> Option<usize> {
+fn guard_failure_pc(code: &[u8], mut pc: usize, success_if_true: bool) -> Option<usize> {
     let inverted = *code.get(pc)? == op::ISZERO;
     pc += usize::from(inverted);
     let push = *code.get(pc)?;
@@ -276,7 +279,7 @@ fn guard_failure_pc(code: &[u8], mut pc: usize, less_than: bool) -> Option<usize
     if code.get(pc + 1 + size) != Some(&op::JUMPI) {
         return None;
     }
-    Some(if less_than != inverted {
+    Some(if success_if_true != inverted {
         pc + 2 + size
     } else {
         code.get(pc + 1..pc + 1 + size)?
@@ -286,11 +289,23 @@ fn guard_failure_pc(code: &[u8], mut pc: usize, less_than: bool) -> Option<usize
 }
 
 // Only empty-revert guards are candidates for ABI range validation.
-fn is_empty_revert_guard(code: &[u8], pc: usize, less_than: bool) -> bool {
-    let Some(rest) = guard_failure_pc(code, pc, less_than).and_then(|pc| code.get(pc..)) else {
+fn is_empty_revert_guard(vm: &Vm<Label, CallDataImpl>, success_if_true: bool) -> bool {
+    let Some(rest) =
+        guard_failure_pc(vm.code, vm.pc, success_if_true).and_then(|pc| vm.code.get(pc..))
+    else {
         return false;
     };
     let rest = rest.strip_prefix(&[op::JUMPDEST]).unwrap_or(rest);
+    // Some Solidity decoders share a revert block and keep zero under the condition.
+    if rest.starts_with(&[op::DUP1, op::REVERT]) {
+        return vm
+            .stack
+            .data
+            .iter()
+            .rev()
+            .nth(1)
+            .is_some_and(|el| el.label.is_none() && el.data == VAL_0_B);
+    }
     matches!(
         rest,
         [op::PUSH0, op::PUSH0 | op::DUP1, op::REVERT, ..]
@@ -349,11 +364,50 @@ fn dense_min_calldata_words(code: &[u8], pc: usize, packed: &Element<Label>) -> 
     (min_size >= 4 && (min_size - 4).is_multiple_of(32)).then(|| (min_size - 4) / 32)
 }
 
+// Convert a bound on either the whole call or the payload into ABI words.
+fn calldata_words(size: &Element<Label>, bound: &Element<Label>) -> Option<usize> {
+    let selector_len = match size.label {
+        Some(Label::CallDataSize) => 4,
+        Some(Label::PayloadSize) => 0,
+        _ => return None,
+    };
+    if bound.label.is_some() {
+        return None;
+    }
+    let bytes = usize::try_from(bound).ok()?.checked_sub(selector_len)?;
+    (bytes.is_multiple_of(32) && (1..=MAX_ARGUMENT_WORDS).contains(&(bytes / 32)))
+        .then_some(bytes / 32)
+}
+
 fn analyze(
     vm: &mut Vm<Label, CallDataImpl>,
     args: &mut ArgsResult,
     ret: StepResult<Label>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if args.decoder_active && args.data.children.is_empty() && args.min_head_words.is_none() {
+        match (ret.op, &ret.args) {
+            (op::CALLDATASIZE, _) => vm.stack.peek_mut()?.label = Some(Label::CallDataSize),
+            // Solidity emits both sub(calldatasize(), 4) and add(calldatasize(), not(3)).
+            (op::SUB, [elabel!(Label::CallDataSize), other])
+                if other.label.is_none() && other.data == VAL_4.to_be_bytes() =>
+            {
+                vm.stack.peek_mut()?.label = Some(Label::PayloadSize);
+            }
+            (op::ADD, match_first_two!(elabel!(Label::CallDataSize), other))
+                if other.label.is_none() && other.data == VAL_4.wrapping_neg().to_be_bytes() =>
+            {
+                vm.stack.peek_mut()?.label = Some(Label::PayloadSize);
+            }
+            (op::LT | op::SLT, [size, bound]) | (op::GT | op::SGT, [bound, size]) => {
+                if let Some(words) = calldata_words(size, bound)
+                    && is_empty_revert_guard(vm, false)
+                {
+                    args.min_head_words = Some(words);
+                }
+            }
+            _ => {}
+        }
+    }
     if matches!(
         ret.op,
         op::DIV | op::MOD | op::SUB | op::EXP | op::EQ | op::ISZERO | op::JUMPI | op::SLOAD
@@ -394,7 +448,7 @@ fn analyze(
             && let Ok(bound) = u32::try_from(bound)
             && let Some(upper) = bound.checked_sub(u32::from(less_than))
             && (1..=255).contains(&upper)
-            && is_empty_revert_guard(vm.code, vm.pc, less_than)
+            && is_empty_revert_guard(vm, less_than)
         {
             // Solidity validates enums this way, including two-member ones, and
             // validates bools differently, so a bound of 1 is uint8 as well.
@@ -1078,6 +1132,9 @@ pub(crate) fn function_arguments(
             _ => None,
         }
     });
+    // Only fill unread static heads. A minimum size can include dynamic tails.
+    let head_words =
+        head_words.or_else(|| args.min_head_words.filter(|_| !args.data.has_dynamic()));
     if let Some(words) = head_words.filter(|&words| words <= MAX_ARGUMENT_WORDS) {
         for offset in (0..words * 32).step_by(32) {
             args.get_or_create(&[offset as u32]);
