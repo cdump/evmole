@@ -20,6 +20,7 @@ enum Label {
     CallData,
     CallDataSize,
     PayloadSize,
+    GuardCondition,
     Arg(Val),
     IsZeroResult(Val),
 }
@@ -32,6 +33,8 @@ const VAL_31_B: [u8; 32] = uint!(31_U256).to_be_bytes();
 // Bound materialization to the simulated 128 KiB calldata capacity.
 const MAX_ARGUMENT_WORDS: usize = 4096;
 const MAX_ARGUMENT_DEPTH: usize = 64;
+
+const MAX_GUARD_STEPS: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Val {
@@ -268,51 +271,72 @@ impl ArgsResult {
     }
 }
 
-fn guard_failure_pc(code: &[u8], mut pc: usize, success_if_true: bool) -> Option<usize> {
-    let inverted = *code.get(pc)? == op::ISZERO;
-    pc += usize::from(inverted);
-    let push = *code.get(pc)?;
-    if !(op::PUSH1..=op::PUSH4).contains(&push) {
-        return None;
-    }
-    let size = usize::from(push - op::PUSH0);
-    if code.get(pc + 1 + size) != Some(&op::JUMPI) {
-        return None;
-    }
-    Some(if success_if_true != inverted {
-        pc + 2 + size
-    } else {
-        code.get(pc + 1..pc + 1 + size)?
-            .iter()
-            .fold(0usize, |acc, byte| (acc << 8) | usize::from(*byte))
-    })
+// Whether the word just computed, or its negation, is branched on right away.
+fn is_branch_condition(code: &[u8], pc: usize) -> bool {
+    let rest = code.get(pc..).unwrap_or_default();
+    matches!(
+        rest.strip_prefix(&[op::ISZERO]).unwrap_or(rest),
+        [op::PUSH1, _, op::JUMPI, ..]
+            | [op::PUSH2, _, _, op::JUMPI, ..]
+            | [op::PUSH3, _, _, _, op::JUMPI, ..]
+            | [op::PUSH4, _, _, _, _, op::JUMPI, ..]
+    )
 }
 
-// Only empty-revert guards are candidates for ABI range validation.
+// Only empty-revert guards are candidates for ABI validation. Compilers spell
+// the failure many ways, so follow it on a fork with the condition forced:
+// a few stack moves, jumps and memory reads up to a zero-length revert.
 fn is_empty_revert_guard(vm: &Vm<Label, CallDataImpl>, success_if_true: bool) -> bool {
-    let Some(rest) =
-        guard_failure_pc(vm.code, vm.pc, success_if_true).and_then(|pc| vm.code.get(pc..))
-    else {
+    let mut vm = vm.fork();
+    let Ok(condition) = vm.stack.peek_mut() else {
         return false;
     };
-    let rest = rest.strip_prefix(&[op::JUMPDEST]).unwrap_or(rest);
-    // Some Solidity decoders share a revert block and keep zero under the condition.
-    if rest.starts_with(&[op::DUP1, op::REVERT]) {
-        return vm
-            .stack
-            .data
-            .iter()
-            .rev()
-            .nth(1)
-            .is_some_and(|el| el.label.is_none() && el.data == VAL_0_B);
+    condition.data = U256::from(!success_if_true).to_be_bytes();
+    condition.label = Some(Label::GuardCondition);
+    let mut branched = false;
+    for _ in 0..MAX_GUARD_STEPS {
+        if vm.stopped {
+            return false;
+        }
+        match vm.code[vm.pc] {
+            op::PUSH0..=op::PUSH32
+            | op::DUP1..=op::DUP16
+            | op::SWAP1..=op::SWAP16
+            | op::POP
+            | op::ISZERO
+            | op::MLOAD
+            | op::JUMP
+            | op::JUMPI
+            | op::JUMPDEST => {}
+            op::REVERT => {
+                // The failure path can reuse a copy of the false condition as zero.
+                return branched
+                    && vm.stack.data.iter().rev().nth(1).is_some_and(|size| {
+                        size.data == VAL_0_B
+                            && matches!(size.label, None | Some(Label::GuardCondition))
+                    });
+            }
+            _ => return false,
+        }
+        let Ok(step) = vm.step() else {
+            return false;
+        };
+        // DUP and SWAP preserve the label. Follow negation too, but reject
+        // branches on unrelated values even if they lead to an empty revert.
+        if step.op == op::ISZERO
+            && step.args[0].label == Some(Label::GuardCondition)
+            && let Ok(result) = vm.stack.peek_mut()
+        {
+            result.label = Some(Label::GuardCondition);
+        }
+        if step.op == op::JUMPI {
+            if step.args[1].label != Some(Label::GuardCondition) {
+                return false;
+            }
+            branched = true;
+        }
     }
-    matches!(
-        rest,
-        [op::PUSH0, op::PUSH0 | op::DUP1, op::REVERT, ..]
-            | [op::PUSH0, op::PUSH1, 0, op::REVERT, ..]
-            | [op::PUSH1, 0, op::PUSH0 | op::DUP1, op::REVERT, ..]
-            | [op::PUSH1, 0, op::PUSH1, 0, op::REVERT, ..]
-    )
+    false
 }
 
 fn direct_min_calldata_words(code: &[u8], pc: usize) -> Option<usize> {
@@ -406,6 +430,12 @@ fn analyze(
                 if other.label.is_none() && other.data == VAL_4.wrapping_neg().to_be_bytes() =>
             {
                 vm.stack.peek_mut()?.label = Some(Label::PayloadSize);
+            }
+            // Decoders take the payload's end and subtract its start again.
+            (op::ADD, match_first_two!(elabel!(Label::PayloadSize), other))
+                if other.label.is_none() && other.data == VAL_4.to_be_bytes() =>
+            {
+                vm.stack.peek_mut()?.label = Some(Label::CallDataSize);
             }
             (op::LT | op::SLT, [size, bound]) | (op::GT | op::SGT, [bound, size]) => {
                 if args.min_head_words.is_none()
@@ -712,7 +742,7 @@ fn analyze(
             ..
         } if path.is_empty() && args.decoder_active => {
             args.mark_not_bool(&path, offset);
-            if guard_failure_pc(vm.code, vm.pc, true).is_some()
+            if is_branch_condition(vm.code, vm.pc)
                 && let Ok(shift) = usize::try_from(shift)
                 && (8..=256).contains(&shift)
                 && shift.is_multiple_of(8)
@@ -890,7 +920,7 @@ fn analyze(
             args: [shift, elabel!(Label::Arg(Val { offset, path, .. })), ..],
             ..
         } if args.decoder_active => {
-            if guard_failure_pc(vm.code, vm.pc, true).is_some()
+            if is_branch_condition(vm.code, vm.pc)
                 && let Ok(width) = usize::try_from(shift)
                 && (1..256).contains(&width)
             {
