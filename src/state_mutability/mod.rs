@@ -84,13 +84,7 @@ fn analyze_payable(
     let mut last_jumpi_callvalue = false;
 
     while !vm.stopped {
-        let ret = match vm.step() {
-            Ok(v) => v,
-            Err(_e) => {
-                // println!("{}", _e);
-                break;
-            }
-        };
+        let Ok(ret) = &vm.step() else { break };
         gas_used += ret.gas_used;
         if gas_used > gas_limit {
             break;
@@ -121,7 +115,7 @@ fn analyze_payable(
 
             StepResult {
                 op: op::AND | op::OR | op::XOR | op::MUL,
-                ref args,
+                args,
                 ..
             } if args.iter().any(|arg| arg.label == Some(Label::CallValue)) => {
                 vm.stack
@@ -282,7 +276,7 @@ impl<'a> MutabilityAnalysis<'a> {
                 *result = (*result).max(decision);
                 break;
             }
-            let Ok(ret) = vm.step() else { break };
+            let Ok(ret) = &vm.step() else { break };
             gas_used += ret.gas_used;
             if gas_used > gas_limit {
                 break;

@@ -318,7 +318,7 @@ fn is_empty_revert_guard(vm: &Vm<Label, CallDataImpl>, success_if_true: bool) ->
             }
             _ => return false,
         }
-        let Ok(step) = vm.step() else {
+        let Ok(step) = &vm.step() else {
             return false;
         };
         // DUP and SWAP preserve the label. Follow negation too, but reject

@@ -31,15 +31,15 @@ pub struct StepResult<T> {
 
 impl<T> StepResult<T> {
     fn new(op: op::OpCode, gas_used: u32) -> Self {
+        // Build each operand in place. Repeating a const element copies a large temporary array.
+        let empty = || Element {
+            data: VAL_0_B,
+            label: None,
+        };
         Self {
             op,
             gas_used,
-            args: [const {
-                Element {
-                    data: [0; 32],
-                    label: None,
-                }
-            }; 2],
+            args: [empty(), empty()],
             exargs: Vec::new(),
             memory_load: None,
         }
@@ -177,9 +177,8 @@ where
                 let cres = usize::try_from(s0);
                 let mut ret = StepResult::new(op, if op == op::JUMP { 8 } else { 10 });
                 if op == op::JUMPI {
-                    ret.args[1] = self.stack.peek()?.clone();
-                    let s1 = self.stack.pop_uint()?;
-                    if s1.is_zero() {
+                    ret.args[1] = self.stack.pop()?;
+                    if ret.args[1].data == VAL_0_B {
                         self.pc += 1;
                         if let Ok(other_pc) = cres
                             && other_pc < self.code.len()
@@ -487,13 +486,13 @@ where
                 let size_value: U256 = (&raws2).into();
 
                 let mut ret = StepResult::new(op, 3);
-                ret.args[0] = raws0.clone();
+                ret.args[0] = raws0;
                 ret.args[1] = raws2;
                 if size_value.is_zero() {
                     return Ok(ret);
                 }
 
-                let mem_off: u32 = (&raws0).try_into()?;
+                let mem_off = u32::try_from(&ret.args[0])?;
                 let size: usize = size_value.try_into()?;
 
                 if size > 32768 {

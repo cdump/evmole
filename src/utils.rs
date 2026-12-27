@@ -38,7 +38,7 @@ where
     }
     let mut gas_used = 0u32;
     while !vm.stopped {
-        gas_used = gas_used.checked_add(vm.step().ok()?.gas_used)?;
+        gas_used = gas_used.checked_add(vm.step().as_ref().ok()?.gas_used)?;
         if gas_used > gas_limit {
             return None;
         }

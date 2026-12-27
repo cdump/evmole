@@ -54,7 +54,7 @@ fn vyper_dense_target(code: &[u8], func_info: &[u8; 32], selector: Selector) -> 
 fn analyze(
     vm: &mut Vm<Label, CallDataImpl>,
     selectors: &mut BTreeMap<Selector, usize>,
-    ret: StepResult<Label>,
+    ret: &StepResult<Label>,
 ) -> Result<u8, Box<dyn std::error::Error>> {
     match ret {
         // MLOAD can leave a fixed prefix above the four selector bytes.
@@ -86,7 +86,7 @@ fn analyze(
             ..
         } => {
             let pc = usize::try_from(fa).expect("set to usize in vm.rs");
-            selectors.insert(selector, pc);
+            selectors.insert(*selector, pc);
         }
 
         StepResult {
@@ -122,21 +122,21 @@ fn analyze(
         // Vyper _selector_section_dense()/_selector_section_sparse()
         // (sig MOD n_buckets) or (sig AND (n_buckets-1))
         StepResult {
-            op: op @ op::MOD,
+            op: op::MOD,
             args: [elabel!(Label::MulSig | Label::Signature), ot, ..],
             ..
         }
         | StepResult {
-            op: op @ op::AND,
+            op: op::AND,
             args: match_first_two!(elabel!(Label::Signature), ot),
             ..
         } => {
-            if op == op::AND && ot.data == VAL_FFFFFFFF_B {
+            if ret.op == op::AND && ot.data == VAL_FFFFFFFF_B {
                 vm.stack.peek_mut()?.label = Some(Label::Signature);
             } else if let Ok(ma) = u8::try_from(ot)
                 && ma < u8::MAX
             {
-                let to = if op == op::MOD { ma } else { ma + 1 };
+                let to = if ret.op == op::MOD { ma } else { ma + 1 };
                 vm.stack.peek_mut()?.data = VAL_0_B;
                 return Ok(to);
             }
@@ -178,7 +178,7 @@ fn analyze(
                 ),
             ..
         } => {
-            vm.stack.peek_mut()?.label = Some(Label::SelCmp(selector));
+            vm.stack.peek_mut()?.label = Some(Label::SelCmp(*selector));
         }
 
         StepResult {
@@ -194,7 +194,7 @@ fn analyze(
             ..
         } => {
             let v = vm.stack.peek_mut()?;
-            v.label = Some(Label::SelCmp(selector));
+            v.label = Some(Label::SelCmp(*selector));
         }
 
         StepResult {
@@ -241,13 +241,7 @@ fn process(
 ) -> u32 {
     let mut gas_used = 0;
     while !vm.stopped {
-        let ret = match vm.step() {
-            Ok(v) => v,
-            Err(_e) => {
-                // eprintln!("vm error: {:?}", _e);
-                break;
-            }
-        };
+        let Ok(ret) = &vm.step() else { break };
         gas_used += ret.gas_used;
         if gas_used > gas_limit {
             // eprintln!("gas overflow");

@@ -346,7 +346,7 @@ fn origin_of(chunks: &MemoryChunks<Origin>) -> Option<Origin> {
 fn observe(
     vm: &mut Vm<Origin, Probe>,
     st: &mut State,
-    ret: StepResult<Origin>,
+    ret: &StepResult<Origin>,
 ) -> Result<Option<usize>, Box<dyn error::Error>> {
     match ret.op {
         op::RETURNDATASIZE if !vm.returndata.is_empty() => {
@@ -508,10 +508,7 @@ fn observe(
 fn explore(mut vm: Vm<Origin, Probe>, st: &mut State, gas_limit: u32, depth: u32) -> u32 {
     let mut gas_used: u32 = 0;
     while !vm.stopped {
-        let ret = match vm.step() {
-            Ok(v) => v,
-            Err(_) => break,
-        };
+        let Ok(ret) = &vm.step() else { break };
         gas_used = gas_used.saturating_add(ret.gas_used);
         if gas_used > gas_limit {
             break;
