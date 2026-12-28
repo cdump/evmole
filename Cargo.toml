@@ -17,7 +17,7 @@ foldhash = "0.2"
 indexmap = "2.12"
 minicbor = { version = "2.2", default-features = false, features = ["alloc"] }
 
-pyo3 = { version = "0.28", optional = true }
+pyo3 = { version = "0.30", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 serde-wasm-bindgen = { version = "0.6", optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }

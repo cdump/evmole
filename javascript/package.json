@@ -85,12 +85,12 @@
   },
   "devDependencies": {
     "jsdoc-to-markdown": "^9.1",
-    "rollup": "^4.61",
+    "rollup": "^5.2",
     "typescript": "^7.0",
     "wasm-pack": "^0.15",
     "ajv": "^8.20.0"
   },
   "allowScripts": {
-    "wasm-pack@0.15.0": true
+    "wasm-pack@0.15.2": true
   }
 }

@@ -29,7 +29,7 @@ mod evmole {
     use super::*;
 
     // {{{ Function
-    #[pyclass(name = "Function", get_all, skip_from_py_object)]
+    #[pyclass(name = "Function", get_all)]
     #[derive(Clone)]
     struct PyFunction {
         selector: String,
@@ -59,7 +59,7 @@ mod evmole {
     // }}}
 
     // {{{ StorageRecord
-    #[pyclass(name = "StorageRecord", get_all, skip_from_py_object)]
+    #[pyclass(name = "StorageRecord", get_all)]
     #[derive(Clone)]
     struct PyStorageRecord {
         slot: String,
@@ -118,7 +118,7 @@ mod evmole {
     }
 
     /// Where a proxy's implementation address comes from.
-    #[pyclass(name = "ProxySource", skip_from_py_object)]
+    #[pyclass(name = "ProxySource")]
     #[derive(Clone)]
     enum PyProxySource {
         Address {
@@ -220,7 +220,7 @@ mod evmole {
     // }}}
 
     // {{{ BlockType
-    #[pyclass(name = "BlockType", skip_from_py_object)]
+    #[pyclass(name = "BlockType")]
     #[derive(Clone)]
     enum PyBlockType {
         Terminate {
@@ -279,7 +279,7 @@ mod evmole {
     // }}}
 
     // {{{ Block
-    #[pyclass(name = "Block", get_all, skip_from_py_object)]
+    #[pyclass(name = "Block", get_all)]
     #[derive(Clone)]
     struct PyBlock {
         id: usize,
@@ -302,7 +302,7 @@ mod evmole {
     // }}}
 
     // {{{ ControlFlowGraph
-    #[pyclass(name = "ControlFlowGraph", get_all, skip_from_py_object)]
+    #[pyclass(name = "ControlFlowGraph", get_all)]
     #[derive(Clone)]
     struct PyControlFlowGraph {
         blocks: Vec<PyBlock>,
@@ -324,7 +324,7 @@ mod evmole {
     // }}}
 
     // {{{ Contract
-    #[pyclass(name = "CborValue", skip_from_py_object)]
+    #[pyclass(name = "CborValue")]
     #[derive(Clone, Debug)]
     struct PyCborValue {
         value: crate::CborValue,
@@ -366,7 +366,7 @@ mod evmole {
         }
     }
 
-    #[pyclass(name = "CborEntry", get_all, skip_from_py_object)]
+    #[pyclass(name = "CborEntry", get_all)]
     #[derive(Clone, Debug)]
     struct PyCborEntry {
         key: String,
@@ -384,7 +384,7 @@ mod evmole {
         }
     }
 
-    #[pyclass(name = "CborMetadata", get_all, skip_from_py_object)]
+    #[pyclass(name = "CborMetadata", get_all)]
     #[derive(Clone)]
     struct PyCborMetadata {
         bytecode_offset: usize,

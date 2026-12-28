@@ -1,6 +1,16 @@
 import { defineConfig, devices } from '@playwright/test';
 
+function packedExample(name: string, port: number) {
+  return {
+    command: `npm --prefix ../examples/${name} run build && ` +
+      `npm --prefix ../examples/vite run preview -- ../${name} --strictPort --port ${port}`,
+    url: `http://localhost:${port}`,
+  };
+}
+
 export default defineConfig({
+  // npm test runs the Node suites with the repository's agent fixtures.
+  testMatch: '**/main.test.js',
   projects: [
     {
       name: 'chromium',
@@ -16,17 +26,8 @@ export default defineConfig({
     },
   ],
   webServer: [
-    // vite packed
-    {
-      command: 'npm --prefix ../examples/vite run build && python3 webserver.py 4151 ../examples/vite/dist',
-      url: 'http://localhost:4151',
-    },
-
-    // webpack packed
-    {
-      command: 'npm --prefix ../examples/webpack run build && python3 webserver.py 4152 ../examples/webpack/dist',
-      url: 'http://localhost:4152',
-    },
+    packedExample('vite', 4151),
+    packedExample('webpack', 4152),
 
     // parcel preview
     {
@@ -34,11 +35,7 @@ export default defineConfig({
       url: 'http://localhost:4153',
     },
 
-    // parcel packed
-    {
-      command: 'npm --prefix ../examples/parcel run build && python3 webserver.py 4154 ../examples/parcel/dist',
-      url: 'http://localhost:4154',
-    },
+    packedExample('parcel', 4154),
 
     // parcel_packageExports preview
     {
@@ -46,16 +43,7 @@ export default defineConfig({
       url: 'http://localhost:4155',
     },
 
-    // parcel_packageExports packed
-    {
-      command: 'npm --prefix ../examples/parcel_packageExports run build && python3 webserver.py 4156 ../examples/parcel_packageExports/dist',
-      url: 'http://localhost:4156',
-    },
-
-    // esbuild packed
-    {
-      command: 'npm --prefix ../examples/esbuild run build && python3 webserver.py 4157 ../examples/esbuild/dist',
-      url: 'http://localhost:4157',
-    },
+    packedExample('parcel_packageExports', 4156),
+    packedExample('esbuild', 4157),
   ]
 });

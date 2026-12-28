@@ -33,7 +33,7 @@ test: evmole.latest.tgz $(NODE_MODULES_TARGETS)
 	npm install
 	$(DOCKER) run --network=none --rm --init \
 		-v $(shell pwd)/:/mnt \
-		mcr.microsoft.com/playwright:v1.65.1-noble \
+		mcr.microsoft.com/playwright:v1.66.1-noble \
 		/bin/bash -c \
 		'cd /mnt/tests && node_modules/.bin/playwright test'
 

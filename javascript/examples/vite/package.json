@@ -7,7 +7,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "vite": "^6.1"
+    "vite": "^8.4"
   },
   "dependencies": {
     "evmole": "file:../../evmole.latest.tgz"

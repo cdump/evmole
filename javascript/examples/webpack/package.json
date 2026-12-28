@@ -6,8 +6,8 @@
   },
   "devDependencies": {
     "html-webpack-plugin": "^5.6",
-    "webpack": "^5.97",
-    "webpack-cli": "^6.0"
+    "webpack": "^5.114",
+    "webpack-cli": "^8.0"
   },
   "dependencies": {
     "evmole": "file:../../evmole.latest.tgz"
