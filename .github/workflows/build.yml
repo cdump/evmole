@@ -184,7 +184,7 @@ jobs:
           - runner: windows-latest
             os: windows
             target: x64
-          - runner: macos-latest
+          - runner: ubuntu-latest
             os: macos
             target: universal2-apple-darwin
     runs-on: ${{ matrix.platform.runner }}
@@ -199,7 +199,29 @@ jobs:
       - name: README with absolute links
         shell: bash
         run: python3 .github/scripts/absolute_readme_links.py README.md README.md --ref "$README_REF"
+      - name: Cross-compile macOS wheel on Linux
+        if: matrix.platform.os == 'macos'
+        # PyO3/maturin-action#496 added cargo-portable after v1.51.0.
+        uses: PyO3/maturin-action@60759237abfbc8128858ad50b348bec93afd40b3
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          target: ${{ matrix.platform.target }}
+          cargo-portable: '0.11.4'
+          container: 'off'
+          args: -i ${{ matrix.python-version }} --release --locked --out dist
+      - name: Check macOS wheel and deployment target
+        if: matrix.platform.os == 'macos'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          wheels=(dist/*-macosx_*.whl)
+          test "${#wheels[@]}" -eq 1
+          [[ "${wheels[0]}" == *macosx_11_0_universal2.* ]]
+          unzip -tq "${wheels[0]}"
+          unzip -p "${wheels[0]}" 'evmole/*.so' > "$RUNNER_TEMP/evmole.so"
+          cargo portable audit --target "${{ matrix.platform.target }}.11.0" "$RUNNER_TEMP/evmole.so"
       - name: Build
+        if: matrix.platform.os != 'macos'
         uses: PyO3/maturin-action@v1
         with:
           maturin-version: ${{ env.MATURIN_VERSION }}
@@ -207,8 +229,10 @@ jobs:
           manylinux: auto
           args: -i ${{ matrix.python-version }} --release --out dist
       - name: Install wheel
+        if: matrix.platform.os != 'macos'
         run: pip3 install ${{ matrix.platform.os == 'windows' && '(get-item .\dist\*.whl)' || 'dist/*.whl' }}
       - name: Test
+        if: matrix.platform.os != 'macos'
         run: python3 python/test_python.py
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
