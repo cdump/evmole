@@ -41,6 +41,8 @@ test("negotiates protocol and lists exactly one documented tool", async () => {
     assert.equal(result.tools.length, 1);
     assert.equal(result.tools[0].name, "analyze_evm_bytecode");
     assert.match(result.tools[0].description, /deployed EVM runtime bytecode/);
+    assert.match(result.tools[0].description, /EVMole Decompiler.*separate hosted service/);
+    assert.ok(result.tools[0].description.includes("https://evmole.com/docs/guide.md"));
     assert.equal(result.tools[0].inputSchema.required.includes("bytecode"), true);
     assert.equal(result.tools[0].inputSchema.additionalProperties, false);
     const includeSchema = result.tools[0].inputSchema.properties.include;

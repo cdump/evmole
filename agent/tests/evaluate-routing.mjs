@@ -31,6 +31,8 @@ assert.match(skill, /runtime bytecode/i);
 assert.match(skill, /inferred/i);
 assert.match(skill, /truncat/i);
 assert.match(skill, /Route by intent/i);
+assert.match(skill, /EVMole Decompiler/);
+assert.ok(skill.includes("https://evmole.com/docs/guide.md"));
 assert.match(skill, /references\/libraries\.md/i);
 assert.match(skill, /separate application/i);
 assert.match(skill, /EVMole's own source code/i);
@@ -51,7 +53,7 @@ for (const [pattern, capability] of [
   [/source verification/i, "reject source verification"],
   [/exact source reconstruction/i, "reject exact source reconstruction"],
   [/non-EVM input/i, "reject non-EVM input"],
-  [/full\s+(?:source-code\s+)?decompilation/i, "reject full decompilation"],
+  [/full\s+decompilation/i, "reject full decompilation with local tools"],
 ]) {
   assert.match(skill, pattern, `skill must ${capability}`);
 }

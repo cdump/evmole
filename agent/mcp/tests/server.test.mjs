@@ -57,5 +57,7 @@ test("server registry metadata is current-schema valid and stdio-only", async ()
 
 test("runtime source contains no network or remote transport implementation", async () => {
   const source = await readFile(new URL("../src/server.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /https?:|fetch\(|StreamableHTTP|SSEServer|listen\(/);
+  // The only URL is the documentation link advertised in the tool description.
+  assert.deepEqual(source.match(/https?:[^"'\s]*/g), ["https://evmole.com/docs/guide.md"]);
+  assert.doesNotMatch(source, /fetch\(|StreamableHTTP|SSEServer|listen\(/);
 });

@@ -1,11 +1,17 @@
 # EVMole agent integration
 
 EVMole gives coding agents deterministic, structured facts from deployed EVM
-runtime bytecode. Use the JSON CLI for scripts and one-shot analysis, install
-the portable skill for automatic routing and interpretation guidance, use the
-local MCP server for typed tool calls.
+runtime bytecode. Use the JSON CLI for scripts and one-shot analysis, the
+portable skill for routing and interpretation guidance, and the local MCP
+server for typed tool calls.
 
 Node.js 22 or newer is supported.
+
+For Solidity-like pseudocode, [EVMole Decompiler](https://evmole.com/) is a
+separate hosted service. Its [API](https://evmole.com/docs) accepts a contract
+address or runtime bytecode. The
+[Markdown API guide](https://evmole.com/docs/guide.md) covers authentication,
+credits, and how to read individual function bodies.
 
 ## JSON CLI
 
@@ -133,11 +139,11 @@ facts. `Address` gives the embedded implementation address and `Eip7702`
 gives the delegate address encoded in the designator. Resolving `Storage` or
 `Call` needs chain state. `PerSelector` indicates that the target depends on
 the incoming selector.
-EVMole does not fetch contract addresses, decode calldata, resolve signature
-names, verify source, or reconstruct exact source code. Check every response's
-`warnings` and `pagination` objects before summarizing it.
+The local tools do not fetch contract addresses, decode calldata, resolve
+signature names, verify source, or reconstruct exact source code. Check every
+response's `warnings` and `pagination` objects before summarizing it.
 
-EVMole runs locally. The CLI and MCP package do not send bytecode to an
+The CLI and MCP server run locally and do not send bytecode to an
 EVMole-operated service. Your chosen agent or model provider may still receive
 prompts and tool results according to that provider's configuration.
 

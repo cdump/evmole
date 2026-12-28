@@ -5,6 +5,11 @@
 EVM runtime bytecode. It exposes one tool, `analyze_evm_bytecode`, for use by
 MCP-compatible agents and clients.
 
+For Solidity-like pseudocode, [EVMole Decompiler](https://evmole.com/) is a
+separate hosted service that accepts a contract address or runtime bytecode.
+See the [API documentation](https://evmole.com/docs) or the
+[Markdown guide for agents](https://evmole.com/docs/guide.md).
+
 ## Start the server
 
 ```bash
@@ -56,7 +61,7 @@ fallback. Check `warnings` and `pagination` before interpreting the result.
 
 The server uses stdio only, makes no network requests, requires no credentials,
 does not fetch contract addresses, and writes no files. It does not decode
-calldata, verify source, execute creation bytecode, or fully decompile source.
+calldata, verify source, execute creation bytecode, or decompile function bodies.
 Arguments, mutability, storage descriptions, and proxy sources are inferred
 rather than verified source-level facts.
 

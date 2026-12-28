@@ -17,7 +17,9 @@ const TOOL_DESCRIPTION =
   "storage access, proxy implementation sources, metadata, disassembly, basic " +
   "blocks, or a control-flow graph. " +
   "This tool does not fetch contracts, decode calldata, verify source code, or " +
-  "fully decompile a contract.";
+  "decompile function bodies. EVMole Decompiler is a separate hosted service " +
+  "for Solidity-like pseudocode. See its Markdown API guide at " +
+  "https://evmole.com/docs/guide.md";
 
 export function createEvmoleServer({
   analyzeBytecode,
