@@ -53,7 +53,9 @@ pub struct Vm<'a, T, U> {
     pub memory: Memory<T>,
     /// Starts empty in a new call frame. Each fork carries its own result.
     pub returndata: Cow<'static, [u8]>,
-    /// Label for opaque bytes sampled by EXTCODECOPY.
+    /// Only the initial empty buffer has a known length. Calls and creates supply samples.
+    before_call: bool,
+    /// Label for bytes supplied by another account.
     pub external_label: Option<T>,
     pub stopped: bool,
     pub calldata: &'a U,
@@ -92,6 +94,7 @@ where
             stack: Stack::<T>::new(),
             memory: Memory::<T>::new(),
             returndata: Cow::Borrowed(&[]),
+            before_call: true,
             external_label: None,
             stopped: code.is_empty(),
             calldata,
@@ -105,6 +108,7 @@ where
             stack: self.stack.clone(),
             memory: self.memory.clone(),
             returndata: self.returndata.clone(),
+            before_call: self.before_call,
             external_label: self.external_label.clone(),
             stopped: self.stopped,
             calldata: self.calldata,
@@ -546,29 +550,40 @@ where
             }
 
             op::RETURNDATACOPY => {
-                let raws0 = self.stack.pop()?;
-                let mem_off: U256 = (&raws0).into();
-                let src_off_el = self.stack.pop()?;
-                let size_el = self.stack.pop()?;
-                let size_value = U256::from_be_bytes(size_el.data);
-
                 let mut ret = StepResult::new(op, 3);
-                ret.args[0] = raws0;
-                ret.args[1] = src_off_el;
-                ret.exargs.push(size_el);
-                if size_value.is_zero() {
+                ret.args[0] = self.stack.pop()?;
+                ret.args[1] = self.stack.pop()?;
+                let size = self.stack.pop()?;
+                let len = usize::try_from(&size)?;
+                ret.exargs.push(size);
+
+                // Even an empty copy must start within or at the end of the buffer.
+                if self.before_call && (len != 0 || ret.args[1].data != VAL_0_B) {
+                    return Err(UnsupportedOpError { op }.into());
+                }
+                if len == 0 {
                     return Ok(ret);
                 }
-
-                let mem_off32: u32 = mem_off.try_into()?;
-                let size: usize = size_value.try_into()?;
-                if size > 2048 {
-                    Err(UnsupportedOpError { op }.into())
-                } else {
-                    ret.gas_used += 3 * size.div_ceil(32) as u32;
-                    self.memory.store(mem_off32, vec![0; size], None);
-                    Ok(ret)
+                if len > 2048 {
+                    return Err(UnsupportedOpError { op }.into());
                 }
+
+                let dest = u32::try_from(&ret.args[0])?;
+                let mut data = vec![0; len];
+                let mut label = None;
+                // The proxy probe supplies a return word. Keep zeros beyond the sample.
+                if self.external_label.is_some()
+                    && !self.returndata.is_empty()
+                    && let Ok(src) = u32::try_from(&ret.args[1])
+                {
+                    let tail = self.returndata.get(src as usize..).unwrap_or_default();
+                    let copied = len.min(tail.len());
+                    data[..copied].copy_from_slice(&tail[..copied]);
+                    label = self.external_label.clone();
+                }
+                self.memory.store(dest, data, label);
+                ret.gas_used += 3 * len.div_ceil(32) as u32;
+                Ok(ret)
             }
 
             op::BLOCKHASH => {
@@ -706,6 +721,7 @@ where
                     self.stack.pop()?;
                 }
                 self.stack.push_data(VAL_0_B);
+                self.before_call = false;
                 self.returndata = Cow::Borrowed(&[]);
                 Ok(StepResult::new(op, 32000))
             }
@@ -739,6 +755,7 @@ where
                     ret.exargs.push(p5); // ret size
                 }
 
+                self.before_call = false;
                 self.returndata = Cow::Borrowed(&[0; 1024]);
                 self.stack.push_data(VAL_1_B); // success
 
@@ -1000,7 +1017,11 @@ mod tests {
             let mut vm = Vm::new(&[], &DummyCallData {});
             vm.memory.store(0, vec![1, 2, 3], None);
             vm.stack.push_uint(U256::ZERO);
-            vm.stack.push_uint(U256::MAX);
+            vm.stack.push_uint(if opcode == op::RETURNDATACOPY {
+                U256::ZERO
+            } else {
+                U256::MAX
+            });
             vm.stack.push_uint(U256::MAX);
             if opcode == op::EXTCODECOPY {
                 vm.stack.push_uint(U256::ZERO);

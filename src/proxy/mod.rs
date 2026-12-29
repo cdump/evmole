@@ -433,24 +433,6 @@ fn observe(
             }
         }
 
-        op::RETURNDATACOPY if !vm.returndata.is_empty() => {
-            if let (Some(off), Some(src), Some(size)) = (
-                u32_of(&ret.args[0]),
-                u32_of(&ret.args[1]),
-                u32_of(&ret.exargs[0]),
-            ) && size > 0
-                && size <= 2048
-            {
-                let mut data = vm
-                    .returndata
-                    .get(src as usize..)
-                    .unwrap_or_default()
-                    .to_vec();
-                data.resize(size as usize, 0);
-                vm.memory.store(off, data, OUTSIDE);
-            }
-        }
-
         op::JUMPI => {
             let other_pc = usize::try_from(&ret.args[0])?;
             if other_pc != 0 && ret.args[1].label == OUTSIDE {
