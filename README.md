@@ -238,7 +238,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>17ms&nbsp;·&nbsp;0.2s&nbsp;·&nbsp;24ms&nbsp;·&nbsp;93ms</td>
+  <td>11ms&nbsp;·&nbsp;0.2s&nbsp;·&nbsp;17ms&nbsp;·&nbsp;84ms</td>
   <td>2.0s</td>
   <td>28s<sup>*</sup></td>
   <td>86ms</td>
@@ -285,7 +285,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>97ms&nbsp;·&nbsp;0.7s&nbsp;·&nbsp;0.1s&nbsp;·&nbsp;0.5s</td>
+  <td>63ms&nbsp;·&nbsp;0.5s&nbsp;·&nbsp;83ms&nbsp;·&nbsp;0.4s</td>
   <td>7.1s</td>
   <td>80s<sup>*</sup></td>
   <td>0.4s</td>
@@ -332,7 +332,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>70ms&nbsp;·&nbsp;0.3s&nbsp;·&nbsp;80ms&nbsp;·&nbsp;0.2s</td>
+  <td>42ms&nbsp;·&nbsp;0.2s&nbsp;·&nbsp;46ms&nbsp;·&nbsp;0.2s</td>
   <td>1.9s</td>
   <td>5.4s<sup>*</sup></td>
   <td>67ms</td>
@@ -354,36 +354,36 @@ limitations, and privacy details.
  <tr>
   <td rowspan="2"><b>coverage2k</b><br><sub>solidity<br><br>45650<br>functions</sub></td>
   <td><i>Errors</i></td>
-  <td>8.4% 🥇<br><sub>3820</sub></td>
+  <td>8.3% 🥇<br><sub>3778</sub></td>
   <td>23.3%<br><sub>10643</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>0.6s&nbsp;·&nbsp;1.5s&nbsp;·&nbsp;0.8s&nbsp;·&nbsp;1.6s</td>
+  <td>0.5s&nbsp;·&nbsp;1.3s&nbsp;·&nbsp;0.5s&nbsp;·&nbsp;1.4s</td>
   <td>111s<sup>*</sup></td>
  </tr>
  <tr><td colspan="4"></td></tr>
  <tr>
   <td rowspan="2"><b>random10k</b><br><sub>solidity<br><br>223316<br>functions</sub></td>
   <td><i>Errors</i></td>
-  <td>6.8% 🥇<br><sub>15076</sub></td>
+  <td>6.6% 🥇<br><sub>14843</sub></td>
   <td>21.4%<br><sub>47878</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>2.7s&nbsp;·&nbsp;5.9s&nbsp;·&nbsp;3.8s&nbsp;·&nbsp;7.5s</td>
+  <td>2.3s&nbsp;·&nbsp;4.5s&nbsp;·&nbsp;2.9s&nbsp;·&nbsp;6.5s</td>
   <td>511s<sup>*</sup></td>
  </tr>
  <tr><td colspan="4"></td></tr>
  <tr>
   <td rowspan="2"><b>coverage1k</b><br><sub>vyper<br><br>38759<br>functions</sub></td>
   <td><i>Errors</i></td>
-  <td>7.4% 🥇<br><sub>2873</sub></td>
+  <td>7.0% 🥇<br><sub>2727</sub></td>
   <td>100.0%<br><sub>38759</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>0.4s&nbsp;·&nbsp;1.0s&nbsp;·&nbsp;0.4s&nbsp;·&nbsp;1.0s</td>
+  <td>0.3s&nbsp;·&nbsp;0.8s&nbsp;·&nbsp;0.3s&nbsp;·&nbsp;0.8s</td>
   <td>12s<sup>*</sup></td>
  </tr>
 </table>
@@ -420,7 +420,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>5.8s&nbsp;·&nbsp;5.8s&nbsp;·&nbsp;5.2s&nbsp;·&nbsp;10s</td>
+  <td>3.8s&nbsp;·&nbsp;4.7s&nbsp;·&nbsp;3.4s&nbsp;·&nbsp;8.5s</td>
   <td>3.1s</td>
   <td>29s<sup>*</sup></td>
   <td>112s<sup>*</sup></td>
@@ -436,14 +436,14 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Errors&nbsp;strict</i></td>
-  <td>8.6% 🥇<br><sub>19272</sub></td>
+  <td>8.6% 🥇<br><sub>19271</sub></td>
   <td>69.9%<br><sub>156081</sub></td>
   <td>60.9%<br><sub>136069</sub></td>
   <td>40.1%<br><sub>89519</sub></td>
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>29s&nbsp;·&nbsp;41s&nbsp;·&nbsp;26s&nbsp;·&nbsp;49s</td>
+  <td>19s&nbsp;·&nbsp;22s&nbsp;·&nbsp;17s&nbsp;·&nbsp;42s</td>
   <td>12s</td>
   <td>81s<sup>*</sup></td>
   <td>512s<sup>*</sup></td>
@@ -466,7 +466,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>6.8s&nbsp;·&nbsp;6.5s&nbsp;·&nbsp;6.3s&nbsp;·&nbsp;12s</td>
+  <td>5.0s&nbsp;·&nbsp;5.5s&nbsp;·&nbsp;4.4s&nbsp;·&nbsp;10s</td>
   <td>2.0s</td>
   <td>5.5s<sup>*</sup></td>
   <td>12s<sup>*</sup></td>
@@ -489,7 +489,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Basic&nbsp;Blocks</i></td>
-  <td>92.8% 🥇<br><sub>483212</sub></td>
+  <td>92.9% 🥇<br><sub>483627</sub></td>
   <td>52.5%<br><sub>273518</sub></td>
   <td>58.6%<br><sub>305248</sub></td>
   <td>37.3%<br><sub>194368</sub></td>
@@ -498,7 +498,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>False&nbsp;Negatives</i></td>
-  <td>7.2% 🥇<br><sub>37496</sub></td>
+  <td>7.1% 🥇<br><sub>37081</sub></td>
   <td>47.5%<br><sub>247190</sub></td>
   <td>41.4%<br><sub>215460</sub></td>
   <td>62.7%<br><sub>326340</sub></td>
@@ -507,7 +507,7 @@ limitations, and privacy details.
  </tr>
  <tr>
   <td><i>Time</i></td>
-  <td>14s&nbsp;·&nbsp;24s&nbsp;·&nbsp;11s&nbsp;·&nbsp;46s</td>
+  <td>12s&nbsp;·&nbsp;18s&nbsp;·&nbsp;10s&nbsp;·&nbsp;35s</td>
   <td>888s</td>
   <td>36s</td>
   <td>9.8s</td>
@@ -522,7 +522,7 @@ dataset flow-challenge500, 500 contracts, 520,708 blocks
 
 See [benchmark/README.md](./benchmark/) for the methodology and commands to reproduce these results
 
-<i>versions: evmole v0.10.2; <a href="https://github.com/shazow/whatsabi">whatsabi</a> v0.25.0; <a href="https://github.com/acuarica/evm">sevm</a> v0.7.4; <a href="https://github.com/g00dv1n/evm-hound-rs">evm-hound-rs</a> v0.1.4; <a href="https://github.com/Jon-Becker/heimdall-rs">heimdall-rs</a> v0.9.3; <a href="https://github.com/nevillegrech/gigahorse-toolchain/tree/1b06cef82f0a29790e87f576eba6d6d793170d70">gigahorse</a> commit 1b06cef</i>
+<i>versions: evmole v0.10.3; <a href="https://github.com/shazow/whatsabi">whatsabi</a> v0.25.0; <a href="https://github.com/acuarica/evm">sevm</a> v0.7.4; <a href="https://github.com/g00dv1n/evm-hound-rs">evm-hound-rs</a> v0.1.4; <a href="https://github.com/Jon-Becker/heimdall-rs">heimdall-rs</a> v0.9.3; <a href="https://github.com/nevillegrech/gigahorse-toolchain/tree/1b06cef82f0a29790e87f576eba6d6d793170d70">gigahorse</a> commit 1b06cef</i>
 
 <sup>*</sup>: <b>sevm</b>, <b>heimdall-rs</b>, and <b>gigahorse</b> are full decompilers, not limited to extracting function selectors
 
